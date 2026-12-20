@@ -46,23 +46,17 @@ anyone ──► /share/* (Access bypass) ──► Worker checks the share's ow
 - **Service tokens:** each token maps to exactly one user in the `tokens` table.
 - **Lockdown:** the `workers.dev` route is disabled. Every non-share route verifies the JWT, even behind Access.
 
-## Data model (first pass)
+## Data model
 
-```
-users        id, email, created_at
-spaces       id, user_id, name
-items        id, user_id, space_id, parent_id, kind (folder|file|note), name, mime, r2_key, size, sha256, created_at, updated_at
-annotations  id, user_id, item_id, kind (highlight|ink|comment|image), anchor (json), body (json), author_guest_id, created_at, updated_at
-guests       id, share_id, display_name, created_at
-links        id, user_id, from_item_id, from_anchor, to_item_id, to_anchor
-shares       id, user_id, slug, target_item_id, target_anchor, mode (public|password), password_hash, show_annotations, allow_download, allow_comments, expires_at, revoked_at
-tokens       id, user_id, access_client_id, name, created_at
-search       FTS5 over extracted text, scoped by user_id
-```
+The schema lives in [`apps/worker/migrations/0001_init.sql`](../apps/worker/migrations/0001_init.sql).
 
-- **R2 keys:** `u/<user_id>/<item_id>/original`. Originals are never rewritten.
+- **Users vs identities:** `users` holds the person and `identities` holds their login methods (`cf_access` today, `google`/`github`/`email` later). Moving from Access to public accounts adds identity rows, and data stays on the same user id.
+- **Account linking:** a new login only links to an existing user through a *verified* email.
+- **`api_tokens`:** our own tokens for the CLI, MCP and native apps, so they survive the move away from Access.
+- **R2 keys:** `u/<user_id>/<item_id>/<version_id>`. Objects are never overwritten. Every save of an editable file (Markdown, CSV) is a new `item_versions` row.
 - **Anchors** store several selectors so they survive reflow: position, a text quote with prefix and suffix, and a structural path.
-- **Ownership:** every query is scoped by `user_id`, enforced in a single data-access layer.
+- **Ownership:** every query is scoped by `user_id`.
+- **Guest comments** are annotations with `author_guest_id` set.
 
 ## Sharing
 
@@ -78,6 +72,19 @@ search       FTS5 over extracted text, scoped by user_id
 - **Spam:** Cloudflare Turnstile on the first comment, rate limits per IP and share, and a maximum comment length.
 - **Owner:** sees guest comments in the app, marked as guest, and can delete them or block a guest. Turning comments off or revoking the share hides all guest comments from the share page.
 - **Guests' own comments:** a guest can edit or delete their own comments while their cookie is valid.
+
+## Rendering performance
+
+PDF and EPUB rendering are the core of the app. Rules for both:
+
+- **Render only what's visible.** Pages are virtualized: only the visible pages plus one on each side get a canvas, and the rest are sized placeholders. Scrolling a 900-page PDF costs the same as a 9-page one.
+- **Keep the main thread free.** pdf.js parses in its web worker. Text and annotation layers are built only for visible pages, after the canvas is painted.
+- **Stream, don't download.** The Worker serves files from R2 with HTTP `Range` support, so pdf.js loads only the bytes for the pages on screen. The first page should appear before the whole file has arrived.
+- **Sharp but bounded.** Canvases render at `devicePixelRatio`, capped by a pixel budget, so zooming doesn't run out of memory on Android. Re-rendering during pinch-zoom is debounced. A CSS transform covers the gap.
+- **Cache.** Recently rendered pages are kept as `ImageBitmap`s in a small LRU cache. Native apps keep downloaded files on disk, keyed by `sha256`, so reopening a file costs no network.
+- **EPUB:** foliate-js, which loads one section at a time and paginates with CSS columns. The highlight follows the text when the font size changes.
+- **Budgets** (checked on a mid-range Android phone): first page under 1s on a warm cache, scrolling at 60fps, and memory under 300MB for a 500-page PDF.
+- **Escape hatch:** if pdf.js in the Android WebView misses the budgets, a Tauri plugin can render with native PDFium and pass bitmaps to the same UI.
 
 ## Open
 

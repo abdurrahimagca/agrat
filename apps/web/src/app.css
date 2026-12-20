@@ -1,0 +1,14 @@
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+html, body, #app { height: 100%; }
+
+body {
+  background: var(--paper);
+  color: var(--ink);
+  font: var(--weight-regular) var(--text-body) / var(--leading-body) var(--font);
+  -webkit-font-smoothing: antialiased;
+}
+
+button, input { font: inherit; color: inherit; }
+
+:focus-visible { outline: var(--focus-w) solid var(--focus); outline-offset: var(--focus-w); }

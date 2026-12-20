@@ -30,6 +30,9 @@
   .menu { position: absolute; z-index: 10; left: 0; min-width: var(--comment-w); padding: var(--s-1); display: none; gap: var(--s-1); background: var(--sheet); border-radius: var(--radius); box-shadow: 0 0 0 var(--border) var(--rule); }
   .menu.open { display: grid; }
   .menu.down { top: calc(100% + var(--s-1)); }
+  .menu.right { left: auto; right: 0; }
+  .mode-btn { padding: 0 var(--s-3); }
+  .mode-btn .icon { color: var(--ink-3); }
   .menu.up { bottom: calc(100% + var(--s-1)); }
   .menu .btn { width: 100%; justify-content: space-between; padding: 0 var(--s-3); }
   .menu hr { border: 0; border-top: var(--border) solid var(--rule); margin: var(--s-1) 0; }
@@ -107,7 +110,7 @@
   /* view modes */
   .original mark { background: none; box-shadow: none; }
   .original .anchor { text-decoration: none; }
-  .original .ink, .original .comment, .original .links, .original .pop, .original .sel-text { display: none; }
+  .original .ink, .original .comment, .original .links, .original .pop { display: none; }
   .original .sel-text { background: none; }
 
   .canvas-mode .canvas { grid-template-columns: var(--comment-w) var(--measure) var(--comment-w); }
@@ -174,10 +177,13 @@
 
   <main class="editor annotated" id="editor">
     <header class="top">
-      <div class="group" role="radiogroup">
-        <button class="btn" data-mode="original" aria-pressed="false">Original</button>
-        <button class="btn" data-mode="annotated" aria-pressed="true">Annotated</button>
-        <button class="btn" data-mode="canvas-mode" aria-pressed="false">Canvas</button>
+      <div class="has-menu">
+        <button class="btn mode-btn" data-menu="modes"><span id="mode-name">Annotated</span><svg class="icon small"><use href="#i-chev"/></svg></button>
+        <div class="menu down right" id="modes">
+          <button class="btn" data-mode="original">Original</button>
+          <button class="btn" data-mode="annotated">Annotated<svg class="icon small"><use href="#i-check"/></svg></button>
+          <button class="btn" data-mode="canvas-mode">Canvas</button>
+        </div>
       </div>
       <div class="group">
         <button class="btn icon-btn" title="Share" aria-label="Share"><svg class="icon"><use href="#i-share"/></svg></button>
@@ -250,7 +256,9 @@
   // view mode
   let wasClosed = false;
   $$('[data-mode]').forEach(b => b.onclick = () => {
-    $$('[data-mode]').forEach(x => x.setAttribute('aria-pressed', x === b));
+    $('#mode-name').textContent = b.firstChild.textContent;
+    $$('[data-mode] svg').forEach(s => s.remove());
+    b.insertAdjacentHTML('beforeend', '<svg class="icon small"><use href="#i-check"/></svg>');
     editor.classList.remove('original', 'annotated', 'canvas-mode');
     editor.classList.add(b.dataset.mode);
     if (b.dataset.mode === 'canvas-mode') { wasClosed = app.classList.contains('closed'); app.classList.add('closed'); }

@@ -29,8 +29,8 @@
   "r2_buckets": [{ "binding": "FILES", "bucket_name": "agrat-files" }],
 
   "vars": {
-    // Set these after creating the Access application, e.g. "yourteam.cloudflareaccess.com"
-    "ACCESS_TEAM_DOMAIN": "",
-    "ACCESS_AUD": ""
+    // Cloudflare Access team and the AUD tag of the "agrat" Access application. Not secrets.
+    "ACCESS_TEAM_DOMAIN": "abdurrahimagca.cloudflareaccess.com",
+    "ACCESS_AUD": "5a63035684efc90fcc9e1da63264c401a5b648d57172e99ce2a25db53e10572e"
   }
 }

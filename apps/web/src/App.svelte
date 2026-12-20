@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Drawing from './lib/Drawing.svelte'
   import { api, ApiError, type Item, type Space, type User } from './lib/api'
   import Tree from './lib/Tree.svelte'
 
@@ -106,6 +107,9 @@
 
     <main class="main">
       <h2>{selected?.name ?? space?.name ?? ''}</h2>
+      {#if selected && selected.kind !== "folder"}
+        {#key selected.id}<Drawing itemId={selected.id} />{/key}
+      {/if}
     </main>
   </div>
 {:else if status === 'signed-out'}

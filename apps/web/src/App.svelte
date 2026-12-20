@@ -76,7 +76,7 @@
 </script>
 
 {#if status === 'ready' && user}
-  <div class="app" class:browse>
+  <div class={["app", { browse }]}>
     <aside class="side">
       <nav class="spaces" aria-label="Spaces">
         {#each spaces as s (s.id)}

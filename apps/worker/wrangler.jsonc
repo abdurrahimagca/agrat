@@ -20,7 +20,7 @@
     {
       "binding": "DB",
       "database_name": "agrat",
-      "database_id": "00000000-0000-0000-0000-000000000000",
+      "database_id": "7e98ddcd-bc5b-43ce-a206-478f686fa2cd",
       "migrations_dir": "migrations"
     }
   ],

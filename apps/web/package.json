@@ -19,7 +19,11 @@
     "vite": "^8.4.3"
   },
   "dependencies": {
+    "@agrat/tokens": "workspace:*",
     "@fontsource-variable/geist": "^5.3.1",
-    "@agrat/tokens": "workspace:*"
+    "@types/papaparse": "^5.5.3",
+    "dompurify": "^3.5.2",
+    "mammoth": "^1.13.1",
+    "papaparse": "^5.7.2"
   }
 }

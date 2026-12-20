@@ -9,7 +9,7 @@
     "migrate:local": "wrangler d1 migrations apply agrat --local",
     "migrate:remote": "wrangler d1 migrations apply agrat --remote",
     "types": "wrangler types",
-    "check": "tsc --noEmit"
+    "check": "wrangler types >/dev/null && tsc --noEmit"
   },
   "dependencies": {
     "hono": "^5.0.3",

@@ -6,3 +6,4 @@ target/
 .dev.vars
 .wrangler/
 *.local
+worker-configuration.d.ts

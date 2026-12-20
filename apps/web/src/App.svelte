@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Export from './lib/Export.svelte'
   import { api, ApiError, type Item, type Space, type User } from './lib/api'
   import Tree from './lib/Tree.svelte'
 
@@ -106,6 +107,7 @@
 
     <main class="main">
       <h2>{selected?.name ?? space?.name ?? ''}</h2>
+      {#if selected && selected.kind !== "folder"}{#key selected.id}<Export item={selected} />{/key}{/if}
     </main>
   </div>
 {:else if status === 'signed-out'}

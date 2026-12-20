@@ -19,7 +19,8 @@
     "vite": "^8.4.3"
   },
   "dependencies": {
+    "@agrat/tokens": "workspace:*",
     "@fontsource-variable/geist": "^5.3.1",
-    "@agrat/tokens": "workspace:*"
+    "pdf-lib": "^1.17.1"
   }
 }

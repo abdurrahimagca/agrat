@@ -82,8 +82,10 @@
     const measure = () => {
       frame = 0
       const origin = page.getBoundingClientRect()
+      // PDF viewers keep empty layout placeholders for offscreen pages.
+      // Never allocate a bitmap for every page of a large document.
       const pages = [...page.querySelectorAll<HTMLElement>('[data-page]')]
-      boxes = (pages.length ? pages : [page]).map(node => {
+      boxes = (pages.length ? pages.filter(node => node.childElementCount) : [page]).map(node => {
         const rect = node.getBoundingClientRect()
         return { page: Number(node.dataset.page ?? 1), left: rect.left - origin.left,
           top: rect.top - origin.top, width: rect.width, height: rect.height }

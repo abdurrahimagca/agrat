@@ -8,5 +8,8 @@
     "build": "bun run --filter ./apps/web build",
     "check": "bun run --filter '*' check",
     "test": "bun test"
+  },
+  "patchedDependencies": {
+    "foliate-js@1.0.1": "patches/foliate-js@1.0.1.patch"
   }
 }

@@ -1,0 +1,16 @@
+{
+  "name": "@agrat/clients",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "check": "tsc --strict --skipLibCheck --noEmit --target es2022 --module preserve --types bun *.ts"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "1",
+    "zod": "4"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.5.0",
+    "typescript": "7"
+  }
+}

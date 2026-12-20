@@ -1,4 +1,6 @@
 <script lang="ts">
+  import Tokens from "./lib/Tokens.svelte"
+  let settings = $state(false)
   import { api, ApiError, type Item, type Space, type User } from './lib/api'
   import Tree from './lib/Tree.svelte'
 
@@ -102,10 +104,13 @@
           <Tree items={section.list} selectedId={selected?.id ?? null} onselect={(i) => (selected = i)} />
         </section>
       {/each}
+      <button class="btn" aria-pressed={settings} onclick={()=>settings=!settings}>Settings</button>
     </aside>
 
     <main class="main">
+      {#if settings}<h2>Settings</h2><Tokens />{:else}
       <h2>{selected?.name ?? space?.name ?? ''}</h2>
+      {/if}
     </main>
   </div>
 {:else if status === 'signed-out'}

@@ -17,4 +17,4 @@ export type User = {
   created_at: number
 }
 
-export type AppContext = { Bindings: Env; Variables: { user: User } }
+export type AppContext = { Bindings: Env; Variables: { user: User; tokenAuth?: boolean } }

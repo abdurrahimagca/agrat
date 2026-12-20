@@ -1,4 +1,6 @@
 <script lang="ts">
+  import Account from "./lib/Account.svelte"
+  import Share from "./lib/Share.svelte"
   import { api, ApiError, type Item, type Space, type User } from './lib/api'
   import Tree from './lib/Tree.svelte'
 
@@ -102,10 +104,12 @@
           <Tree items={section.list} selectedId={selected?.id ?? null} onselect={(i) => (selected = i)} />
         </section>
       {/each}
+      <Account {user}/>
     </aside>
 
     <main class="main">
       <h2>{selected?.name ?? space?.name ?? ''}</h2>
+      {#if selected && selected.kind!=="folder"}{#key selected.id}<Share item={selected}/>{/key}{/if}
     </main>
   </div>
 {:else if status === 'signed-out'}

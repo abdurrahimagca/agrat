@@ -7,6 +7,9 @@ export type Env = {
   /** Only set in .dev.vars, never in wrangler vars. */
   ENVIRONMENT?: string
   DEV_USER_EMAIL?: string
+  SHARE_SECRET?: string
+  TURNSTILE_SITE_KEY?: string
+  TURNSTILE_SECRET?: string
 }
 
 export type User = {

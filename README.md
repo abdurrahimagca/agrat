@@ -10,3 +10,7 @@ Short name: **agrat**.
 - [Design tokens](docs/design/tokens.css) and the [design system page](docs/design/system.html)
 
 Status: pre-alpha. Docs only so far.
+
+## License
+
+[MIT](LICENSE)

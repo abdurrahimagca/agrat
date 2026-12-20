@@ -88,5 +88,5 @@ PDF and EPUB rendering are the core of the app. Rules for both:
 
 ## Open
 
-- [ ] **Domain:** which one (shares live under `/share/` on the same domain)
+- [x] **Domain:** `agrat.space`, with shares at `agrat.space/share/<slug>`
 - [ ] **Drive adapter:** when, and whether it's per user ("bring your own storage")

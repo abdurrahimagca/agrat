@@ -1,9 +1,11 @@
+import { annotations } from './annotations'
 import { Hono } from 'hono'
 import { z } from 'zod'
 import type { AppContext } from '../env'
 import { uuidv7 } from '../id'
 
 export const api = new Hono<AppContext>()
+api.route('/items/:itemId/annotations', annotations)
 
 const name = z.string().trim().min(1).max(200)
 

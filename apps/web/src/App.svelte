@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Note from './lib/Note.svelte'
   import { api, ApiError, type Item, type Space, type User } from './lib/api'
   import Tree from './lib/Tree.svelte'
 
@@ -58,8 +59,9 @@
     }
     if (!spaceId) return
     const parent = selected?.kind === 'folder' && selected.area === d.area ? selected.id : null
-    await api.createItem({ space_id: spaceId, parent_id: parent, area: d.area, kind: d.kind, name })
+    const created = await api.createItem({ space_id: spaceId, parent_id: parent, area: d.area, kind: d.kind, name })
     await loadItems(spaceId)
+    if (d.kind === "note") selected = items.find(i => i.id === created.id) ?? null
   }
 
   function draftKeys(e: KeyboardEvent) {
@@ -106,6 +108,9 @@
 
     <main class="main">
       <h2>{selected?.name ?? space?.name ?? ''}</h2>
+      {#if selected?.kind === "note"}
+        {#key selected.id}<Note id={selected.id} />{/key}
+      {/if}
     </main>
   </div>
 {:else if status === 'signed-out'}

@@ -61,8 +61,10 @@
 
   /* editor */
   .editor { min-width: 0; background: var(--canvas); display: grid; grid-template-rows: auto 1fr; overflow: hidden; }
-  .top { display: flex; align-items: center; gap: var(--s-3); padding: var(--s-3) var(--s-4) 0 var(--s-5); }
-  .top .spacer { flex: 1; }
+  .top { display: grid; grid-template-columns: var(--measure) var(--comment-w); justify-content: center; column-gap: var(--s-7); align-items: center; padding: var(--s-3) var(--s-6) 0; }
+  .actions { display: flex; justify-content: flex-end; align-items: center; gap: var(--s-3); }
+  .canvas-mode .top { grid-template-columns: var(--comment-w) var(--measure) var(--comment-w); }
+  .canvas-mode .crumbs { grid-column: 2; }
   .group { display: flex; box-shadow: inset 0 0 0 var(--border) var(--rule); border-radius: var(--radius); }
   .group .btn { border-radius: 0; }
   .group .btn + .btn { box-shadow: inset var(--border) 0 0 var(--rule); }
@@ -70,7 +72,7 @@
   .group .btn:last-child { border-radius: 0 var(--radius) var(--radius) 0; }
 
   .canvas { overflow: auto; position: relative; padding: var(--s-5) var(--s-6) var(--s-9); display: grid; grid-template-columns: var(--measure) var(--comment-w); justify-content: center; column-gap: var(--s-7); align-content: start; }
-  .crumbs { display: flex; align-items: center; gap: var(--s-1); color: var(--ink-3); min-width: 0; }
+  .crumbs { display: flex; align-items: center; gap: var(--s-1); color: var(--ink-3); min-width: 0; margin-left: calc(-1 * var(--s-2)); }
   .crumbs .btn { color: var(--ink-2); padding: 0 var(--s-2); }
   .crumbs .here { color: var(--ink); font-weight: var(--weight-semibold); }
 
@@ -92,7 +94,10 @@
 
   .sel { position: relative; }
   .sel-text { background: var(--rule); }
-  .pop { position: absolute; left: 0; bottom: calc(100% + var(--s-2)); display: flex; gap: var(--s-1); padding: var(--s-1); background: var(--sheet); box-shadow: 0 0 0 var(--border) var(--rule); border-radius: var(--radius); font: var(--weight-regular) var(--text-body)/var(--leading-body) var(--font); letter-spacing: 0; white-space: nowrap; z-index: 2; }
+  .pop { position: absolute; right: var(--s-1); top: 0; display: flex; flex-direction: column; padding: var(--s-1) 0; background: var(--ink); color: var(--on-ink); border-radius: var(--radius); font: var(--weight-regular) var(--text-body)/var(--leading-body) var(--font); letter-spacing: 0; white-space: nowrap; z-index: 2; }
+  .pop .btn { color: var(--on-ink); }
+  .pop .btn:hover { background: var(--ink-2); }
+  .pop .sep { height: var(--border); margin: var(--s-1) var(--s-2); background: var(--ink-3); }
 
   .margin { position: relative; }
   .comment { position: absolute; left: 0; right: 0; background: var(--sheet); box-shadow: var(--shadow-sheet); padding: var(--s-4); display: grid; gap: var(--s-1); cursor: pointer; }
@@ -127,6 +132,9 @@
   <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/></symbol>
   <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/></symbol>
   <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></symbol>
+  <symbol id="i-mark" viewBox="0 0 24 24"><path d="M14.5 4.5l5 5L10 19H5v-5z"/><path d="M12 7l5 5"/></symbol>
+  <symbol id="i-comment" viewBox="0 0 24 24"><path d="M5 5h14v10h-9l-5 4z"/></symbol>
+  <symbol id="i-link" viewBox="0 0 24 24"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></symbol>
   <symbol id="i-chev" viewBox="0 0 24 24"><path d="M7 10l5 5 5-5"/></symbol>
   <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></symbol>
 </svg>
@@ -182,7 +190,7 @@
         <span>/</span><button class="btn">Science</button>
         <span>/</span><button class="btn here">Acoustics.pdf</button>
       </nav>
-      <span class="spacer"></span>
+      <div class="actions">
       <div class="has-menu">
         <button class="btn mode-btn" data-menu="modes"><span id="mode-name">Annotated</span><svg class="icon small"><use href="#i-chev"/></svg></button>
         <div class="menu down right" id="modes">
@@ -195,6 +203,7 @@
         <button class="btn icon-btn" title="Share" aria-label="Share"><svg class="icon"><use href="#i-share"/></svg></button>
         <button class="btn icon-btn" title="Search ⌘K" aria-label="Search"><svg class="icon"><use href="#i-search"/></svg></button>
         <button class="btn icon-btn" title="Theme" aria-label="Theme" data-theme-toggle><svg class="icon"><use href="#i-moon"/></svg></button>
+      </div>
       </div>
     </header>
 
@@ -216,8 +225,9 @@
         <p>When a sound wave meets a hard surface, part of its energy returns toward the source. The angle of return equals the angle of arrival, as with light on a mirror.</p>
         <p class="inked">A curved wall redirects the wave. <mark data-c="c1">The listener hears a second pulse</mark> when the reflected path is longer than the direct one by more than <span class="circled">seventeen metres<svg class="ink ring" viewBox="0 0 100 40" preserveAspectRatio="none"><ellipse cx="50" cy="20" rx="49" ry="18"/></svg></span>.
           <svg class="ink bracket" viewBox="0 0 16 100" preserveAspectRatio="none"><path d="M14 2 C4 4 6 30 2 50 C6 70 4 96 14 98"/></svg></p>
-        <p><span class="sel"><span class="pop"><button class="btn">Highlight</button><button class="btn">Comment</button><button class="btn">Copy link</button></span><span class="sel-text">Below that distance the ear fuses the two arrivals</span></span> into a single, fuller sound. <span class="anchor" data-c="c2">Concert halls use this to add warmth</span> without a distinct echo.</p>
+        <p><span class="sel" id="sel"><span class="sel-text">Below that distance the ear fuses the two arrivals</span></span> into a single, fuller sound. <span class="anchor" data-c="c2">Concert halls use this to add warmth</span> without a distinct echo.</p>
         <span class="meta pnum">5</span>
+        <div class="pop" id="pop" role="toolbar"><button class="btn icon-btn" title="Highlight" aria-label="Highlight"><svg class="icon"><use href="#i-mark"/></svg></button><button class="btn icon-btn" title="Comment" aria-label="Comment"><svg class="icon"><use href="#i-comment"/></svg></button><span class="sep"></span><button class="btn icon-btn" title="Copy link" aria-label="Copy link"><svg class="icon"><use href="#i-link"/></svg></button></div>
       </article>
 
       <aside class="margin" id="margin">
@@ -295,6 +305,8 @@
     margin.style.minHeight = (floor + px('--s-5') + $('#cited').offsetHeight) + 'px';
     svg.style.width = canvas.scrollWidth + 'px'; svg.style.height = canvas.scrollHeight + 'px';
     svg.innerHTML = out;
+    const sel = $('#sel').getClientRects()[0], pop = $('#pop');
+    pop.style.top = ((sel.top - s.top) / k - pop.querySelector('.btn').offsetHeight / 2 + sel.height / (2 * k) - px('--s-1')) + 'px';
   }
   const hot = (id, on) => $$(`[data-c="${id}"], .comment[data-for="${id}"], .links g[data-for="${id}"]`).forEach(el => el.classList.toggle('hot', on));
   $$('.comment').forEach(card => {

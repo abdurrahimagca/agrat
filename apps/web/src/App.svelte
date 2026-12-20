@@ -1,5 +1,8 @@
 <script lang="ts">
   import { api, ApiError, type Item, type Space, type User } from './lib/api'
+  import Discovery from './lib/Discovery.svelte'
+  import Empty from './lib/Empty.svelte'
+  import { revealMatch } from './lib/match'
   import Tree from './lib/Tree.svelte'
 
   type Draft = { area: Item['area']; kind: 'folder' | 'note' } | { space: true }
@@ -29,8 +32,26 @@
     }
   }
 
+  type Match = {snippet:string;locator:string|null;query:string}
+  let hit = $state<Match | null>(null)
+  $effect(() => {
+    if(hit) return revealMatch(hit.locator,hit.query)
+  })
+  let pending: {id:string;space:string;match?:Match} | null = null
+  function open(id:string,space:string,match?:Match) {
+    if(spaceId!==space) {pending={id,space,match};spaceId=space;return}
+    selected=items.find(item=>item.id===id)??null
+    hit=match??null
+    if(match) window.dispatchEvent(new CustomEvent('agrat:match',{detail:{id,...match}}))
+  }
+
   async function loadItems(id: string) {
-    items = (await api.items(id)).items
+    const data = await api.items(id)
+    if(spaceId!==id) return
+    items = data.items
+    selected=items.find(item=>item.id===selected?.id)??null
+    hit=null
+    if(pending?.space===id) {open(pending.id,id,pending.match);pending=null}
   }
 
   $effect(() => {
@@ -87,6 +108,9 @@
           <button class="btn" aria-label="New space" onclick={() => startDraft({ space: true })}>+</button>
         {/if}
       </nav>
+      {#if spaceId}
+        <Discovery {spaceId} {selected} {items} {open} refresh={()=>loadItems(spaceId!)} />
+      {/if}
 
       {#each [{ area: 'inbox', title: 'Inbox', list: inbox, kind: 'note', action: 'New note' }, { area: 'library', title: 'Library', list: library, kind: 'folder', action: 'New folder' }] as section (section.area)}
         <section class="section">
@@ -99,13 +123,16 @@
           {#if draft && 'area' in draft && draft.area === section.area}
             <input class="field" aria-label="Name" bind:value={draftName} onkeydown={draftKeys} onblur={commitDraft} {@attach focus} />
           {/if}
-          <Tree items={section.list} selectedId={selected?.id ?? null} onselect={(i) => (selected = i)} />
+          {#if !section.list.length}<Empty label={section.title}/>{/if}
+          <Tree items={section.list} selectedId={selected?.id ?? null} onselect={(i) => open(i.id,spaceId!)} />
         </section>
       {/each}
     </aside>
 
     <main class="main">
       <h2>{selected?.name ?? space?.name ?? ''}</h2>
+      {#if hit}<p data-excerpt>{hit.snippet}</p>{/if}
+      {#if !items.length}<Empty label="Empty space"/>{:else if selected}<aside aria-label="Margin"><Empty label="No comments"/></aside>{/if}
     </main>
   </div>
 {:else if status === 'signed-out'}

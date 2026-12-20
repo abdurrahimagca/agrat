@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>agrat shell, direction C: Focus</title>
+<link rel="stylesheet" href="../../../packages/tokens/tokens.css">
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; }
+  body { background: var(--paper); color: var(--ink); font: var(--weight-regular) var(--text-body)/var(--leading-body) var(--font); }
+  ul { list-style: none; }
+  .meta { font-size: var(--text-meta); line-height: var(--leading-snug); color: var(--ink-3); font-variant-numeric: tabular-nums; }
+  .lead { font: var(--weight-semibold) var(--text-lead)/var(--leading-snug) var(--font); }
+  .btn { font: inherit; line-height: var(--leading-tight); min-height: var(--control-h); padding: 0 var(--s-4); border: 0; border-radius: var(--radius); background: none; color: var(--ink); cursor: pointer; display: inline-flex; align-items: center; gap: var(--s-3); }
+  .btn:hover { background: var(--panel); }
+  .btn[aria-pressed="true"] { background: var(--ink); color: var(--on-ink); }
+  .btn:focus-visible { outline: var(--focus-w) solid var(--focus); outline-offset: var(--focus-w); }
+  mark { background: var(--highlight); color: inherit; }
+
+  .app { display: grid; grid-template-columns: var(--comment-w) 1fr; grid-template-rows: auto 1fr; height: 100dvh; }
+  .app.closed { grid-template-columns: 0 1fr; }
+  .app.closed .side { visibility: hidden; }
+
+  /* one top line for everything */
+  .top { grid-column: 1 / -1; display: flex; align-items: center; gap: var(--s-1); padding: var(--s-1) var(--s-4); border-bottom: var(--border) solid var(--rule); }
+  .crumbs { display: flex; align-items: center; gap: var(--s-1); color: var(--ink-3); }
+  .crumbs .btn { color: var(--ink-2); padding: 0 var(--s-2); }
+  .crumbs .here { color: var(--ink); font-weight: var(--weight-semibold); }
+  .space-name { font-weight: var(--weight-semibold); }
+  .spacer { flex: 1; }
+  .top .meta { padding: 0 var(--s-3); }
+
+  /* sidebar, collapsible */
+  .side { display: flex; flex-direction: column; gap: var(--s-4); padding: var(--s-4) var(--s-3) var(--s-4) var(--s-4); overflow: auto; border-right: var(--border) solid var(--rule); }
+  .tabs { display: flex; gap: var(--s-1); margin-left: calc(-1 * var(--s-3)); }
+  .tabs .btn { padding: 0 var(--s-3); color: var(--ink-3); }
+  .tabs .btn[aria-selected="true"] { color: var(--ink); font-weight: var(--weight-semibold); }
+  .tree { margin-left: var(--s-1); border-left: var(--border) solid var(--rule); }
+  .tree .tree { margin-left: var(--s-5); }
+  .tree li { position: relative; padding-left: var(--s-4); }
+  .tree li::before { content: ""; position: absolute; left: 0; top: calc(var(--control-h) / 2); width: var(--s-3); border-top: var(--border) solid var(--rule); }
+  .tree .btn { width: 100%; padding: 0 var(--s-2); }
+  .tree .folder { color: var(--ink-2); }
+  .tree .active { font-weight: var(--weight-semibold); text-decoration: underline; text-underline-offset: var(--s-1); text-decoration-thickness: var(--border); }
+
+  /* document */
+  .canvas { background: var(--canvas); overflow: auto; padding: var(--s-8) var(--s-6) var(--s-9); display: grid; grid-template-columns: var(--measure) var(--comment-w); justify-content: center; column-gap: var(--s-7); align-content: start; }
+  .sheet { background: var(--sheet); box-shadow: var(--shadow-sheet); padding: var(--s-9) var(--s-8); display: grid; gap: var(--s-5); align-content: start; font: var(--weight-regular) var(--text-read)/var(--leading-body) var(--font); letter-spacing: var(--tracking-read); }
+  .sheet h2 { font: var(--weight-medium) var(--text-h3)/var(--leading-snug) var(--font); letter-spacing: var(--tracking-heading); margin-bottom: var(--s-2); }
+  .sheet .pnum { justify-self: center; margin-top: var(--s-6); }
+  .inked { position: relative; }
+  .ink { position: absolute; pointer-events: none; overflow: visible; }
+  .ink path, .ink ellipse { fill: none; stroke: var(--ink); stroke-width: var(--focus-w); stroke-linecap: round; vector-effect: non-scaling-stroke; }
+  .ink.bracket { left: calc(-1 * var(--s-6)); top: 0; width: var(--s-4); height: 100%; }
+  .circled { position: relative; white-space: nowrap; }
+  .ink.ring { left: calc(-1 * var(--s-1)); top: calc(-1 * var(--s-1)); width: calc(100% + var(--s-2)); height: calc(100% + var(--s-2)); }
+
+  /* margin: text on the canvas, aligned to the lines it belongs to */
+  .margin { display: grid; gap: var(--s-6); align-content: start; padding-top: calc(var(--s-9) * 4); }
+  .note { border-left: var(--focus-w) solid var(--accent); padding-left: var(--s-4); display: grid; gap: var(--s-1); }
+  .note p { color: var(--ink-2); }
+  .note a { color: var(--ink); text-underline-offset: var(--s-1); }
+
+  .off mark { background: none; }
+  .off .ink, .off .comment { display: none; }
+</style>
+</head>
+<body>
+<div class="app" id="app">
+  <header class="top">
+    <button class="btn" id="toggle-side"><span class="space-name">Personal</span></button>
+    <nav class="crumbs">
+      <span>/</span><button class="btn">Library</button>
+      <span>/</span><button class="btn">Science</button>
+      <span>/</span><button class="btn here">Acoustics.pdf</button>
+    </nav>
+    <span class="spacer"></span>
+    <span class="meta">5 / 10</span>
+    <button class="btn" aria-pressed="true" id="ann">Annotations</button>
+    <button class="btn">Share</button>
+    <button class="btn"><span>Search</span><span class="meta">⌘K</span></button>
+    <button class="btn" data-theme-toggle>Dark</button>
+    <button class="btn">Mira Kaya</button>
+  </header>
+
+  <aside class="side">
+    <div class="tabs" role="tablist">
+      <button class="btn" role="tab">Inbox</button>
+      <button class="btn" role="tab" aria-selected="true">Library</button>
+      <button class="btn" role="tab">Shelves</button>
+    </div>
+    <ul class="tree">
+      <li><button class="btn folder">Science</button>
+        <ul class="tree">
+          <li><button class="btn active">Acoustics.pdf</button></li>
+          <li><button class="btn">Reverb.md</button></li>
+        </ul>
+      </li>
+      <li><button class="btn folder">Thesis</button>
+        <ul class="tree">
+          <li><button class="btn">Thesis.md</button></li>
+          <li><button class="btn">Results.csv</button></li>
+        </ul>
+      </li>
+      <li><button class="btn">Sound and Space.epub</button></li>
+    </ul>
+  </aside>
+
+  <main class="canvas" id="editor">
+    <article class="sheet">
+      <h2>5 Reflection and echo</h2>
+      <p>When a sound wave meets a hard surface, part of its energy returns toward the source. The angle of return equals the angle of arrival, as with light on a mirror.</p>
+      <p class="inked">A curved wall redirects the wave. <mark>The listener hears a second pulse</mark> when the reflected path is longer than the direct one by more than <span class="circled">seventeen metres<svg class="ink ring" viewBox="0 0 100 40" preserveAspectRatio="none"><ellipse cx="50" cy="20" rx="49" ry="18"/></svg></span>.
+        <svg class="ink bracket" viewBox="0 0 16 100" preserveAspectRatio="none"><path d="M14 2 C4 4 6 30 2 50 C6 70 4 96 14 98"/></svg></p>
+      <p>Below that distance the ear fuses the two arrivals into a single, fuller sound. Concert halls use this to add warmth without a distinct echo.</p>
+      <span class="meta pnum">5</span>
+    </article>
+    <aside class="margin">
+      <div class="note comment"><span class="meta">Line 24</span><p>Compare with the sketch of the hall section</p></div>
+      <div class="note comment"><span class="meta">Line 26, guest</span><p>Is this the same threshold as in chapter 2?</p></div>
+      <div class="note"><span class="meta">Cited by</span><a href="#">Thesis.md</a><a href="#">Reverb.md</a></div>
+    </aside>
+  </main>
+</div>
+<script>
+  const root = document.documentElement;
+  const q = new URLSearchParams(location.search);
+  const setTheme = t => { root.dataset.theme = t; document.querySelectorAll('[data-theme-toggle]').forEach(b => b.textContent = t === 'dark' ? 'Light' : 'Dark'); };
+  setTheme(q.get('theme') || 'light');
+  document.querySelectorAll('[data-theme-toggle]').forEach(b => b.onclick = () => setTheme(root.dataset.theme === 'dark' ? 'light' : 'dark'));
+  const ann = document.getElementById('ann');
+  ann.onclick = () => { const on = ann.getAttribute('aria-pressed') !== 'true'; ann.setAttribute('aria-pressed', on); document.getElementById('editor').classList.toggle('off', !on); };
+  const app = document.getElementById('app');
+  document.getElementById('toggle-side').onclick = () => app.classList.toggle('closed');
+  addEventListener('keydown', e => { if ((e.metaKey || e.ctrlKey) && e.key === '\\') app.classList.toggle('closed'); });
+</script>
+</body>
+</html>

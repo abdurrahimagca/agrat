@@ -1,0 +1,161 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>agrat shell, direction B: Index</title>
+<link rel="stylesheet" href="../../../packages/tokens/tokens.css">
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; }
+  body { background: var(--paper); color: var(--ink); font: var(--weight-regular) var(--text-body)/var(--leading-body) var(--font); }
+  ul { list-style: none; }
+  .meta { font-size: var(--text-meta); line-height: var(--leading-snug); color: var(--ink-3); font-variant-numeric: tabular-nums; }
+  .lead { font: var(--weight-semibold) var(--text-lead)/var(--leading-snug) var(--font); }
+  .btn { font: inherit; line-height: var(--leading-tight); min-height: var(--control-h); padding: 0 var(--s-4); border: 0; border-radius: var(--radius); background: none; color: var(--ink); cursor: pointer; display: inline-flex; align-items: center; gap: var(--s-3); }
+  .btn:hover { background: var(--panel); }
+  .btn[aria-pressed="true"] { background: var(--ink); color: var(--on-ink); }
+  .btn:focus-visible { outline: var(--focus-w) solid var(--focus); outline-offset: var(--focus-w); }
+  mark { background: var(--highlight); color: inherit; }
+
+  .app { display: grid; grid-template-columns: var(--sidebar-w) 1fr; height: 100dvh; }
+
+  /* sidebar: type only, no fill */
+  .side { border-right: var(--border) solid var(--rule); display: flex; flex-direction: column; padding: var(--s-4) var(--s-5) var(--s-5); gap: var(--s-6); overflow: auto; }
+  .spaces { display: flex; gap: var(--s-1); margin-left: calc(-1 * var(--s-3)); }
+  .spaces .btn { padding: 0 var(--s-3); color: var(--ink-3); }
+  .spaces .btn[aria-current] { color: var(--ink); font-weight: var(--weight-semibold); }
+
+  .nav { display: grid; gap: var(--s-2); }
+  .sec { font: var(--weight-medium) var(--text-h3)/var(--leading-tight) var(--font); letter-spacing: var(--tracking-heading); color: var(--ink-3); justify-content: space-between; width: 100%; padding: 0; min-height: var(--s-8); }
+  .sec:hover { background: none; color: var(--ink); }
+  .sec[aria-current] { color: var(--ink); }
+  .sec .meta { font-weight: var(--weight-regular); letter-spacing: 0; }
+
+  .tree { margin: var(--s-1) 0 var(--s-4) var(--s-1); border-left: var(--border) solid var(--rule); }
+  .tree .tree { margin: 0 0 0 var(--s-5); }
+  .tree li { position: relative; padding-left: var(--s-4); }
+  .tree li::before { content: ""; position: absolute; left: 0; top: calc(var(--control-h) / 2); width: var(--s-3); border-top: var(--border) solid var(--rule); }
+  .tree .btn { width: 100%; padding: 0 var(--s-2); }
+  .tree .folder { color: var(--ink-2); }
+  .tree .active { font-weight: var(--weight-semibold); }
+
+  .foot { margin-top: auto; display: flex; justify-content: space-between; margin-left: calc(-1 * var(--s-4)); }
+
+  /* editor: canvas fills, chrome at the bottom */
+  .editor { display: grid; grid-template-rows: 1fr auto; min-width: 0; background: var(--canvas); }
+  .canvas { overflow: auto; padding: var(--s-8) var(--s-6) var(--s-9); display: grid; grid-template-columns: var(--measure) var(--comment-w); justify-content: center; column-gap: var(--s-6); align-content: start; }
+  .doc-title { grid-column: 1 / -1; display: flex; align-items: baseline; gap: var(--s-3); margin-bottom: var(--s-5); }
+  .doc-title h1 { font: var(--weight-medium) var(--text-lead)/var(--leading-snug) var(--font); }
+
+  .sheet { background: var(--sheet); box-shadow: var(--shadow-sheet); padding: var(--s-9) var(--s-8); display: grid; gap: var(--s-5); align-content: start; font: var(--weight-regular) var(--text-read)/var(--leading-body) var(--font); letter-spacing: var(--tracking-read); position: relative; }
+  .sheet h2 { font: var(--weight-medium) var(--text-h3)/var(--leading-snug) var(--font); letter-spacing: var(--tracking-heading); margin-bottom: var(--s-2); }
+  .sheet .pnum { justify-self: center; margin-top: var(--s-6); }
+  .inked { position: relative; }
+  .ink { position: absolute; pointer-events: none; overflow: visible; }
+  .ink path, .ink ellipse { fill: none; stroke: var(--ink); stroke-width: var(--focus-w); stroke-linecap: round; vector-effect: non-scaling-stroke; }
+  .ink.bracket { left: calc(-1 * var(--s-6)); top: 0; width: var(--s-4); height: 100%; }
+  .circled { position: relative; white-space: nowrap; }
+  .ink.ring { left: calc(-1 * var(--s-1)); top: calc(-1 * var(--s-1)); width: calc(100% + var(--s-2)); height: calc(100% + var(--s-2)); }
+
+  .sel { position: relative; }
+  .sel-text { background: var(--rule); }
+  .pop { position: absolute; left: 0; bottom: calc(100% + var(--s-2)); display: flex; gap: var(--s-1); padding: var(--s-1); background: var(--sheet); box-shadow: 0 0 0 var(--border) var(--rule); border-radius: var(--radius); font: var(--weight-regular) var(--text-body)/var(--leading-body) var(--font); letter-spacing: 0; white-space: nowrap; }
+
+  .margin { display: grid; gap: var(--s-4); align-content: start; padding-top: calc(var(--s-9) * 4); }
+  .comment { background: var(--sheet); box-shadow: var(--shadow-sheet); padding: var(--s-4); display: grid; gap: var(--s-1); }
+  .comment p { color: var(--ink-2); }
+  .cited { margin-top: var(--s-6); display: grid; gap: var(--s-3); }
+  .cited a { color: var(--ink); text-underline-offset: var(--s-1); }
+  .cited div { display: grid; }
+
+  .status { display: flex; align-items: center; gap: var(--s-4); padding: var(--s-1) var(--s-4) var(--s-1) var(--s-6); border-top: var(--border) solid var(--rule); background: var(--paper); }
+  .status .spacer { flex: 1; }
+
+  .off mark { background: none; }
+  .off .ink, .off .comment { display: none; }
+</style>
+</head>
+<body>
+<div class="app">
+  <aside class="side">
+    <nav class="spaces">
+      <button class="btn" aria-current="true">Personal</button>
+      <button class="btn">Work</button>
+      <button class="btn">Study</button>
+    </nav>
+
+    <div class="nav">
+      <button class="btn sec"><span>Inbox</span><span class="meta">4</span></button>
+      <button class="btn sec" aria-current="true"><span>Library</span><span class="meta">7</span></button>
+      <ul class="tree">
+        <li><button class="btn folder">Science</button>
+          <ul class="tree">
+            <li><button class="btn active">Acoustics.pdf</button></li>
+            <li><button class="btn">Reverb.md</button></li>
+          </ul>
+        </li>
+        <li><button class="btn folder">Thesis</button>
+          <ul class="tree">
+            <li><button class="btn">Thesis.md</button></li>
+            <li><button class="btn">Results.csv</button></li>
+          </ul>
+        </li>
+        <li><button class="btn">Sound and Space.epub</button></li>
+      </ul>
+      <button class="btn sec"><span>Reading now</span><span class="meta">6</span></button>
+      <button class="btn sec"><span>Thesis sources</span><span class="meta">12</span></button>
+    </div>
+
+    <div class="foot">
+      <button class="btn"><span>Search</span><span class="meta">⌘K</span></button>
+      <span>
+        <button class="btn" data-theme-toggle>Dark</button>
+        <button class="btn">Mira Kaya</button>
+      </span>
+    </div>
+  </aside>
+
+  <main class="editor" id="editor">
+    <div class="canvas">
+      <div class="doc-title"><h1>Acoustics.pdf</h1><span class="meta">Science</span></div>
+      <article class="sheet">
+        <h2>5 Reflection and echo</h2>
+        <p>When a sound wave meets a hard surface, part of its energy returns toward the source. The angle of return equals the angle of arrival, as with light on a mirror.</p>
+        <p class="inked">A curved wall redirects the wave. <mark>The listener hears a second pulse</mark> when the reflected path is longer than the direct one by more than <span class="circled">seventeen metres<svg class="ink ring" viewBox="0 0 100 40" preserveAspectRatio="none"><ellipse cx="50" cy="20" rx="49" ry="18"/></svg></span>.
+          <svg class="ink bracket" viewBox="0 0 16 100" preserveAspectRatio="none"><path d="M14 2 C4 4 6 30 2 50 C6 70 4 96 14 98"/></svg></p>
+        <p><span class="sel"><span class="pop"><button class="btn">Highlight</button><button class="btn">Comment</button><button class="btn">Copy link</button></span><span class="sel-text">Below that distance the ear fuses the two arrivals</span></span> into a single, fuller sound. Concert halls use this to add warmth without a distinct echo.</p>
+        <span class="meta pnum">5</span>
+      </article>
+      <aside class="margin">
+        <div class="comment"><span class="meta">Line 24</span><p>Compare with the sketch of the hall section</p></div>
+        <div class="comment"><span class="meta">Line 26, guest</span><p>Is this the same threshold as in chapter 2?</p></div>
+        <div class="cited">
+          <span class="lead">Cited by</span>
+          <div><a href="#">Thesis.md</a><span class="meta">Line 24</span></div>
+          <div><a href="#">Reverb.md</a><span class="meta">Page 5</span></div>
+        </div>
+      </aside>
+    </div>
+
+    <footer class="status">
+      <span class="meta">Page 5, line 27</span>
+      <span class="spacer"></span>
+      <span class="meta">5 / 10</span>
+      <button class="btn" aria-pressed="true" id="ann">Annotations</button>
+      <button class="btn">Ink</button>
+      <button class="btn">Share</button>
+    </footer>
+  </main>
+</div>
+<script>
+  const root = document.documentElement;
+  const q = new URLSearchParams(location.search);
+  const setTheme = t => { root.dataset.theme = t; document.querySelectorAll('[data-theme-toggle]').forEach(b => b.textContent = t === 'dark' ? 'Light' : 'Dark'); };
+  setTheme(q.get('theme') || 'light');
+  document.querySelectorAll('[data-theme-toggle]').forEach(b => b.onclick = () => setTheme(root.dataset.theme === 'dark' ? 'light' : 'dark'));
+  const ann = document.getElementById('ann');
+  ann.onclick = () => { const on = ann.getAttribute('aria-pressed') !== 'true'; ann.setAttribute('aria-pressed', on); document.getElementById('editor').classList.toggle('off', !on); };
+</script>
+</body>
+</html>

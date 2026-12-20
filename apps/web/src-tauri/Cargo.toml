@@ -1,0 +1,18 @@
+[package]
+name = "agrat"
+version = "0.1.0"
+edition = "2021"
+
+[lib]
+name = "agrat_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = "2"
+
+[dependencies]
+tauri = "2"
+serde_json = "1"
+
+[target.'cfg(not(target_os = "android"))'.dependencies]
+tauri-plugin-global-shortcut = "2"

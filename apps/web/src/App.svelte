@@ -4,6 +4,7 @@
 
   type Draft = { area: Item['area']; kind: 'folder' | 'note' } | { space: true }
 
+  let browse = $state(true)
   let user = $state<User | null>(null)
   let spaces = $state<Space[]>([])
   let spaceId = $state<string | null>(localStorage.getItem('agrat.space'))
@@ -75,7 +76,7 @@
 </script>
 
 {#if status === 'ready' && user}
-  <div class="app">
+  <div class="app" class:browse>
     <aside class="side">
       <nav class="spaces" aria-label="Spaces">
         {#each spaces as s (s.id)}
@@ -99,12 +100,13 @@
           {#if draft && 'area' in draft && draft.area === section.area}
             <input class="field" aria-label="Name" bind:value={draftName} onkeydown={draftKeys} onblur={commitDraft} {@attach focus} />
           {/if}
-          <Tree items={section.list} selectedId={selected?.id ?? null} onselect={(i) => (selected = i)} />
+          <Tree items={section.list} selectedId={selected?.id ?? null} onselect={(i) => { selected = i; if (i.kind !== "folder") browse = false }} />
         </section>
       {/each}
     </aside>
 
     <main class="main">
+      <button class="btn back" onclick={() => browse = true}>‹ {space?.name}</button>
       <h2>{selected?.name ?? space?.name ?? ''}</h2>
     </main>
   </div>
@@ -191,5 +193,14 @@
     border-radius: var(--radius);
     background: var(--sheet);
     min-width: 0;
+  }
+  .back { display: none; }
+  @media (max-width: 640px) {
+    .app { grid-template-columns: minmax(0,1fr); height: 100dvh; }
+    .side, .main { padding: var(--s-4); overscroll-behavior: contain; }
+    .browse .main, .app:not(.browse) .side { display: none; }
+    .back { display: block; margin-bottom: var(--s-4); }
+    .app { --control-h: 44px; }
+    h2 { overflow-wrap: anywhere; }
   }
 </style>

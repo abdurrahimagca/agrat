@@ -1,0 +1,105 @@
+/* aint gonna read all that: design tokens v0
+   Every size, gap, margin, padding and line height in the app comes from this file.
+   No gradients. */
+
+:root {
+  /* type: Geist only */
+  --font: "Geist", ui-sans-serif, system-ui, sans-serif;
+
+  --text-meta: 14px;     /* smallest size allowed: metadata only (anchors, counters, timestamps) */
+  --text-body: 16px;     /* UI, buttons, tree, comments */
+  --text-lead: 18px;     /* group headings in sidebars */
+  --text-read: 22px;     /* reading text in sheets */
+  --text-h3: 28px;       /* quotes, card titles */
+  --text-h2: 40px;       /* page and file titles */
+  --text-h1: 64px;       /* hero */
+
+  --weight-regular: 400;
+  --weight-medium: 500;
+  --weight-semibold: 600;
+
+  --leading-tight: 1.1;
+  --leading-snug: 1.3;
+  --leading-body: 1.5;
+
+  --tracking-display: -0.03em;
+  --tracking-heading: -0.02em;
+  --tracking-read: -0.01em;
+
+  /* space: 4px base. The only values allowed for margin, padding, gap and offsets */
+  --s-1: 4px;
+  --s-2: 8px;
+  --s-3: 12px;
+  --s-4: 16px;
+  --s-5: 24px;
+  --s-6: 32px;
+  --s-7: 40px;
+  --s-8: 48px;
+  --s-9: 64px;
+
+  /* size */
+  --control-h: var(--s-7);   /* 40px: minimum height for anything clickable */
+  --border: 1px;
+  --focus-w: 2px;
+  --radius: 4px;
+  --sidebar-w: 360px;
+  --comment-w: 280px;
+  --measure: 640px;          /* max line length for reading text */
+
+  --shadow-sheet: 0 1px 2px rgb(0 0 0 / 0.06);
+}
+
+/* color: graphite light (default) */
+:root, [data-theme="light"] {
+  color-scheme: light;
+  --paper: #f8f8f5;
+  --panel: #efefea;
+  --sheet: #ffffff;
+  --canvas: #f1f1ec;
+  --ink: #1c1c1a;
+  --ink-2: #55554f;
+  --ink-3: #6a6a64;
+  --rule: #d9d9d2;
+  --accent: #8a8a82;     /* non-text marks only */
+  --highlight: #ece3c8;
+  --focus: #1c1c1a;
+  --on-ink: #ffffff;     /* text on --ink fills */
+  --shadow-sheet: 0 1px 2px rgb(0 0 0 / 0.06);
+}
+
+/* color: graphite dark */
+[data-theme="dark"] {
+  color-scheme: dark;
+  --paper: #151514;
+  --panel: #1c1c1a;
+  --sheet: #222220;
+  --canvas: #191917;
+  --ink: #ededea;
+  --ink-2: #b5b5ae;
+  --ink-3: #94948d;
+  --rule: #363632;
+  --accent: #7a7a73;
+  --highlight: #4b4430;
+  --focus: #ededea;
+  --on-ink: #151514;
+  --shadow-sheet: 0 0 0 var(--border) #2c2c29;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --paper: #151514;
+    --panel: #1c1c1a;
+    --sheet: #222220;
+    --canvas: #191917;
+    --ink: #ededea;
+    --ink-2: #b5b5ae;
+    --ink-3: #94948d;
+    --rule: #363632;
+    --accent: #7a7a73;
+    --highlight: #4b4430;
+    --focus: #ededea;
+    --on-ink: #151514;
+    --shadow-sheet: 0 0 0 var(--border) #2c2c29;
+  }
+}

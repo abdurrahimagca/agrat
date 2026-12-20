@@ -24,6 +24,7 @@
     {#each children as item (item.id)}
       <li role="treeitem" aria-selected={item.id === selectedId} aria-expanded={item.kind === 'folder' ? isOpen(item) : undefined}>
         <button
+          data-folder={item.kind === 'folder' ? item.id : item.parent_id}
           class={["row", { active: item.id === selectedId }]}
           onclick={() => {
             if (item.kind === 'folder' && item.id === selectedId) collapsed[item.id] = isOpen(item)

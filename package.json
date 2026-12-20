@@ -1,0 +1,12 @@
+{
+  "name": "agrat",
+  "private": true,
+  "type": "module",
+  "workspaces": ["apps/*", "packages/*"],
+  "scripts": {
+    "dev": "bun run --filter './apps/{web,worker}' dev",
+    "build": "bun run --filter ./apps/web build",
+    "check": "bun run --filter '*' check",
+    "test": "bun test"
+  }
+}

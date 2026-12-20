@@ -1,0 +1,36 @@
+{
+  "$schema": "../../node_modules/wrangler/config-schema.json",
+  "name": "agrat",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["nodejs_compat"],
+
+  // Only reachable through the custom domain, which sits behind Cloudflare Access.
+  "workers_dev": false,
+  "preview_urls": false,
+  "routes": [{ "pattern": "agrat.space", "custom_domain": true }],
+
+  "assets": {
+    "directory": "../web/dist",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*", "/share/*"]
+  },
+
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "agrat",
+      "database_id": "7e98ddcd-bc5b-43ce-a206-478f686fa2cd",
+      "migrations_dir": "migrations"
+    }
+  ],
+
+  "r2_buckets": [{ "binding": "FILES", "bucket_name": "agrat-files" }],
+
+  "vars": {
+    // Cloudflare Access team and the AUD tag of the "agrat" Access application. Not secrets.
+    "ACCESS_TEAM_DOMAIN": "abdurrahimagca.cloudflareaccess.com",
+    "ACCESS_AUD": "5a63035684efc90fcc9e1da63264c401a5b648d57172e99ce2a25db53e10572e"
+  }
+}

@@ -1,6 +1,6 @@
 # Design system
 
-_Draft v0. Tokens live in [`design/tokens.css`](design/tokens.css). Open [`design/system.html`](design/system.html) to see the system in light and dark._
+_Draft v0. Tokens live in [`packages/tokens/tokens.css`](../packages/tokens/tokens.css). Open [`design/system.html`](design/system.html) to see the system in light and dark._
 
 ## Rules
 

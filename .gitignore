@@ -3,3 +3,7 @@ node_modules/
 dist/
 target/
 .env*
+.dev.vars
+.wrangler/
+*.local
+worker-configuration.d.ts

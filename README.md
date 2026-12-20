@@ -7,9 +7,43 @@ Short name: **agrat**.
 - [Product doc](docs/PRODUCT.md): what it is, who it's for, scope
 - [Design system](docs/DESIGN.md): type, color, layout, components
 - [Architecture](docs/ARCHITECTURE.md): Worker, auth, storage, data model, sharing
-- [Design tokens](docs/design/tokens.css) and the [design system page](docs/design/system.html)
+- [Design tokens](packages/tokens/tokens.css) and the [design system page](docs/design/system.html)
 
-Status: pre-alpha. Docs only so far.
+Status: pre-alpha.
+
+## Development
+
+Requires Bun.
+
+```sh
+bun install
+cp apps/worker/.dev.vars.example apps/worker/.dev.vars
+bun run --filter @agrat/worker migrate:local
+bun run --filter @agrat/web build
+bun run dev
+bun test
+```
+
+- **`.dev.vars`:** signs you in locally as `DEV_USER_EMAIL`.
+- **Web build:** the Worker serves `apps/web/dist`.
+- **`bun run dev`:** starts the Worker on `:8787` and Vite on `:5173`.
+
+Locally there's no Cloudflare Access: requests to `localhost` sign in as `DEV_USER_EMAIL`. This works only when `ENVIRONMENT=development` is set in `.dev.vars`, and that file is never deployed.
+
+## Deploy
+
+Every push to `main` is checked, tested, built and deployed by GitHub Actions (`.github/workflows/ci.yml`). Pull requests only run the checks.
+
+One-time setup:
+
+1. Create the database and bucket with `bunx wrangler d1 create agrat` and `bunx wrangler r2 bucket create agrat-files`. Put the database id in `apps/worker/wrangler.jsonc`, and say no when Wrangler offers to edit the config, because the bindings are already there.
+2. Add a custom domain to the Worker.
+3. In Zero Trust, create an Access application for that domain. Allow your email, and add a Bypass policy for `/share/*`.
+4. Put the team domain and the application's AUD tag in `ACCESS_TEAM_DOMAIN` and `ACCESS_AUD` in `wrangler.jsonc`. None of these values are secrets.
+5. Create a Cloudflare API token from the **Edit Cloudflare Workers** template, and add **Account → D1 → Edit**.
+6. In the GitHub repo, add the secrets `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` under a `production` environment.
+
+Migrations run before each deploy, so they must stay backward compatible with the running Worker.
 
 ## License
 

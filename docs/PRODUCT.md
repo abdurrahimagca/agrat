@@ -82,7 +82,7 @@ This is the hardest technical problem and the product's main advantage.
 - [x] **Platform:** web on a Cloudflare Worker, Tauri apps for Linux, macOS and Android, a CLI and an MCP server. See [ARCHITECTURE.md](ARCHITECTURE.md)
 - [x] **Storage:** originals in R2, everything else in D1. Google Drive may come later as an adapter
 - [x] **Sync:** the server is the source of truth, and clients keep a cache
-- [ ] **Link format:** the in-app link format, and how links look outside the app
+- [x] **Selection URLs** use `/#/cite/{itemId}/{versionId or current}/{encodeURIComponent(JSON.stringify(anchor))}`. Item IDs survive moves and renames. A selection anchor includes its format, quoted text, UTF-16 offsets and optional page or CFI. Backlinks address a line in the current Markdown source. The fragment carries quoted text, so treat the URL as private. Opening it requires owner access and grants no permissions. Pasting into a note stores an ordinary Markdown link. Each saved occurrence creates one links row.
 - [ ] **Ink engine:** pressure and Apple Pencil support on day one?
 - [ ] **MVP cut:** which 2–3 formats ship first? Suggested: PDF + Markdown + canvas ink.
 

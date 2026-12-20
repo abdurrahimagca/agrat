@@ -1,3 +1,4 @@
+import { replaceLinks } from './citations'
 import { Hono } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
 import { z } from 'zod'
@@ -64,6 +65,7 @@ notes.put('/items/:id/note', bodyLimit({ maxSize: 1024 * 1024 }), async (c) => {
       .bind(id, user, id, version),
     DB.prepare(`INSERT INTO item_text (item_id,user_id,locator,text)
       SELECT ?,?,'{}',? WHERE ${guard}`).bind(id, user, text, id, version),
+    ...replaceLinks(DB, id, user, version, text),
   ])
   if (!update.meta.changes) {
     await FILES.delete(key)

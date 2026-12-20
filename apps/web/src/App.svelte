@@ -1,4 +1,8 @@
 <script lang="ts">
+  import Backlinks from './lib/Backlinks.svelte'
+  import { citation, cite } from '../../citations'
+  import { locate, source } from './lib/citations'
+  import { tick, onDestroy } from 'svelte'
   import Note from './lib/Note.svelte'
   import { api, ApiError, type Item, type Space, type User } from './lib/api'
   import Tree from './lib/Tree.svelte'
@@ -9,7 +13,7 @@
   let spaces = $state<Space[]>([])
   let spaceId = $state<string | null>(localStorage.getItem('agrat.space'))
   let items = $state<Item[]>([])
-  let selected = $state<Item | null>(null)
+  let selected = $state<(Item & { version?: string }) | null>(null)
   let draft = $state<Draft | null>(null)
   let draftName = $state('')
   let status = $state<'loading' | 'ready' | 'signed-out' | 'error'>('loading')
@@ -18,6 +22,54 @@
   const inbox = $derived(items.filter((i) => i.area === 'inbox'))
   const library = $derived(items.filter((i) => i.area === 'library'))
 
+  let target = $state<ReturnType<typeof citation>>()
+  let unavailable = $state(false)
+  let release: (() => void) | undefined
+  let generation = 0
+
+  function clearTarget() {
+    generation++
+    release?.()
+    target = undefined
+    unavailable = false
+  }
+
+  function browse() {
+    clearTarget()
+    if (location.hash.startsWith('#/cite/')) history.replaceState(null, '', location.pathname)
+  }
+
+  async function follow() {
+    clearTarget()
+    const link = citation(location.hash)
+    if (!link) return
+    const request = generation
+    try {
+      const { item } = await source(link.id)
+      if (request !== generation) return
+      spaceId = item.space_id
+      await tick()
+      if (request !== generation) return
+      selected = { ...item, version: link.version === 'current' ? undefined : link.version }
+      target = link
+      await tick()
+      if (request === generation) release = locate(link)
+    } catch {
+      if (request === generation) unavailable = true
+    }
+  }
+
+  function rememberSource(event: MouseEvent) {
+    if (!selected || target || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return
+    const a = event.target instanceof Element && event.target.closest('a')
+    if (a && a.origin === location.origin && citation(a.hash)) {
+      const fallback = cite(selected.id, null, { kind: selected.format ?? 'md' })
+      history.replaceState(null, '', fallback)
+    }
+  }
+
+  onDestroy(clearTarget)
+
   async function load() {
     try {
       const me = await api.me()
@@ -25,6 +77,7 @@
       spaces = me.spaces
       if (!spaces.some((s) => s.id === spaceId)) spaceId = spaces[0]?.id ?? null
       status = 'ready'
+      void follow()
     } catch (e) {
       status = e instanceof ApiError && e.status === 401 ? 'signed-out' : 'error'
     }
@@ -42,6 +95,7 @@
   })
 
   function startDraft(d: Draft) {
+    browse()
     draft = d
     draftName = ''
   }
@@ -76,12 +130,14 @@
   load()
 </script>
 
+<svelte:window onclickcapture={rememberSource} onhashchange={follow} />
+
 {#if status === 'ready' && user}
   <div class="app">
     <aside class="side">
       <nav class="spaces" aria-label="Spaces">
         {#each spaces as s (s.id)}
-          <button class="btn" aria-pressed={s.id === spaceId} onclick={() => (spaceId = s.id)}>{s.name}</button>
+          <button class="btn" aria-pressed={s.id === spaceId} onclick={() => { browse(); spaceId = s.id }}>{s.name}</button>
         {/each}
         {#if draft && 'space' in draft}
           <input class="field" aria-label="Space name" bind:value={draftName} onkeydown={draftKeys} onblur={commitDraft} {@attach focus} />
@@ -101,7 +157,7 @@
           {#if draft && 'area' in draft && draft.area === section.area}
             <input class="field" aria-label="Name" bind:value={draftName} onkeydown={draftKeys} onblur={commitDraft} {@attach focus} />
           {/if}
-          <Tree items={section.list} selectedId={selected?.id ?? null} onselect={(i) => (selected = i)} />
+          <Tree items={section.list} selectedId={selected?.id ?? null} onselect={(i) => { browse(); selected = i }} />
         </section>
       {/each}
     </aside>
@@ -109,7 +165,16 @@
     <main class="main">
       <h2>{selected?.name ?? space?.name ?? ''}</h2>
       {#if selected?.kind === "note"}
-        {#key selected.id}<Note id={selected.id} />{/key}
+        {#key selected.id + target?.version}
+          <Note id={selected.id} version={target?.version === 'current' ? undefined : target?.version} />
+        {/key}
+      {/if}
+      {#if unavailable}<p role="alert">Source unavailable</p>{/if}
+      {#if target && selected?.kind === 'file' && target.anchor.quote}
+        <blockquote><mark>{target.anchor.quote}</mark></blockquote>
+      {/if}
+      {#if selected && selected.kind !== 'folder'}
+        {#key selected.id}<Backlinks id={selected.id} />{/key}
       {/if}
     </main>
   </div>
@@ -197,4 +262,5 @@
     background: var(--sheet);
     min-width: 0;
   }
+  :global(::highlight(passage)) { color: var(--ink); background: #ffe785; }
 </style>

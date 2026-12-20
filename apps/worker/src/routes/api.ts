@@ -1,3 +1,4 @@
+import { citations } from './citations'
 import { notes } from './notes'
 import { Hono } from 'hono'
 import { z } from 'zod'
@@ -6,6 +7,7 @@ import { uuidv7 } from '../id'
 
 export const api = new Hono<AppContext>()
 api.route('/', notes)
+api.route('/', citations)
 
 const name = z.string().trim().min(1).max(200)
 

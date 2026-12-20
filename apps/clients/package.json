@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "check": "tsc --strict --skipLibCheck --noEmit --target es2022 --module preserve --types bun *.ts"
+    "check": "tsc --allowImportingTsExtensions --strict --skipLibCheck --noEmit --target es2022 --module preserve --types bun *.ts"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "1",

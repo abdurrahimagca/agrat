@@ -1,7 +1,7 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
 import { z } from 'zod'
-import { client } from './client'
+import { client } from './client.ts'
 
 const api = client()
 const server = new McpServer({name:'agrat',version:'1.0.0'})

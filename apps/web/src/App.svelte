@@ -57,6 +57,7 @@
 
   type Draft = { area: Item['area']; kind: 'folder' | 'note' } | { space: true }
 
+  let browsing = $state(true)
   let user = $state<User | null>(null)
   let spaces = $state<Space[]>([])
   let spaceId = $state<string | null>(localStorage.getItem('agrat.space'))
@@ -199,7 +200,7 @@
 <svelte:window onclickcapture={rememberSource} onhashchange={follow} />
 
 {#if status === 'ready' && user}
-  <div class="app">
+  <div class={["app", { browse: browsing }]}>
     <aside class="side">
       <nav class="spaces" aria-label="Spaces">
         {#each spaces as s (s.id)}
@@ -227,13 +228,14 @@
             <input class="field" aria-label="Name" bind:value={draftName} onkeydown={draftKeys} onblur={commitDraft} {@attach focus} />
           {/if}
           {#if !section.list.length}<Empty label={section.title}/>{/if}
-          <Tree items={section.list} selectedId={selected?.id ?? null} onselect={(i) => { browse(); open(i.id, spaceId!) }} />
+          <Tree items={section.list} selectedId={selected?.id ?? null} onselect={(i) => { browse(); open(i.id, spaceId!); if (i.kind !== 'folder') browsing = false }} />
         </section>
       {/each}
       <Account {user}/>
     </aside>
 
     <main class="main" {@attach dropzone}>
+      <button class="btn back" onclick={() => (browsing = true)}>‹ {space?.name}</button>
       {#if uploadError}<p role="alert">{uploadError}</p>{/if}
       <h2>{selected?.name ?? space?.name ?? ''}</h2>
       {#if selected && selected.kind !== "folder"}{#key selected.id}<Share item={selected}/><Export item={selected} />{/key}{/if}
@@ -352,4 +354,13 @@
     min-width: 0;
   }
   :global(::highlight(passage)) { color: var(--ink); background: #ffe785; }
+  .back { display: none; }
+  @media (max-width: 640px) {
+    .app { grid-template-columns: minmax(0,1fr); height: 100dvh; }
+    .side, .main { padding: var(--s-4); overscroll-behavior: contain; }
+    .browse .main, .app:not(.browse) .side { display: none; }
+    .back { display: block; margin-bottom: var(--s-4); }
+    .app { --control-h: 44px; }
+    h2 { overflow-wrap: anywhere; }
+  }
 </style>

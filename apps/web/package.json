@@ -26,6 +26,7 @@
     "dompurify": "^3.5.2",
     "foliate-js": "^1.0.1",
     "mammoth": "^1.13.1",
+    "marked": "^18.4.2",
     "papaparse": "^5.7.2",
     "pdfjs-dist": "^6.5.438"
   }

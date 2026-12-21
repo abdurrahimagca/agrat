@@ -2,6 +2,7 @@
   import Readers from './lib/Readers/Readers.svelte'
   import Formats from './lib/Formats/Formats.svelte'
   import { formatOf } from './lib/Formats/documents'
+  import Note from './lib/Note.svelte'
   import { api, ApiError, type Item, type Space, type User } from './lib/api'
   import Tree from './lib/Tree.svelte'
 
@@ -98,8 +99,9 @@
     }
     if (!spaceId) return
     const parent = selected?.kind === 'folder' && selected.area === d.area ? selected.id : null
-    await api.createItem({ space_id: spaceId, parent_id: parent, area: d.area, kind: d.kind, name })
+    const created = await api.createItem({ space_id: spaceId, parent_id: parent, area: d.area, kind: d.kind, name })
     await loadItems(spaceId)
+    if (d.kind === "note") selected = items.find(i => i.id === created.id) ?? null
   }
 
   function draftKeys(e: KeyboardEvent) {
@@ -155,6 +157,8 @@
             <Readers item={selected} />
           {/if}
         {/key}
+      {:else if selected?.kind === 'note'}
+        {#key selected.id}<Note id={selected.id} />{/key}
       {/if}
     </main>
   </div>

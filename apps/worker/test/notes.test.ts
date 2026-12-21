@@ -63,3 +63,24 @@ test('rejects foreign reads and writes', async () => {
   expect((await request('/items/other/note')).status).toBe(404)
   expect((await save('x', null, 'other')).status).toBe(404)
 })
+
+import { citation, cite } from '../../citations'
+import { citations } from '../src/routes/citations'
+
+test('backlinks follow saved note occurrences, filtering inaccessible targets and stale edits', async () => {
+  const { app, sql, request, save } = fixture()
+  app.route('/', citations)
+  sql.run("INSERT INTO items(id,user_id,space_id,area,kind,name,created_at,updated_at) VALUES('p','u','s','library','file','Paper',1,1)")
+  const anchor = { kind: 'pdf', page: 5, quote: 'A / B? 🎼' }
+  const url = cite('p', 'v', anchor)
+  expect(citation(url)).toEqual({ id: 'p', version: 'v', anchor })
+  expect(citation('#/cite/p/v/%')).toBeUndefined()
+  const { version_id } = await (await save('intro\n[quote](<' + url + '>)\n' + cite('other', 'v', anchor))).json() as { version_id: string }
+  expect(version_id).toBeTruthy()
+  expect((await save('conflict')).status).toBe(409)
+  expect(sql.query('SELECT to_item_id FROM links').all()).toEqual([{ to_item_id: 'p' }])
+  expect(await (await request('/items/p/citations')).json()).toMatchObject({ backlinks: [{ id: 'n', name: 'Note', line: 2 }] })
+  expect((await request('/items/other/citations')).status).toBe(404)
+  await save('removed', version_id)
+  expect(sql.query('SELECT * FROM links').all()).toEqual([])
+})

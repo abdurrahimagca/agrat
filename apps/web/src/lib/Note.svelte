@@ -5,11 +5,12 @@
 </script>
 
 <script lang="ts">
+  import { cards, localCitation } from './citations'
   import { onMount } from 'svelte'
   import { marked } from 'marked'
   import DOMPurify from 'dompurify'
 
-  let { id }: { id: string } = $props()
+  let { id, version }: { id: string; version?: string } = $props()
   let draft = $state<Draft>()
   let failed = $state(false)
   let timer: ReturnType<typeof setTimeout>
@@ -21,13 +22,13 @@
 
   async function load() {
     failed = false
-    const pending = drafts.get(id)
+    const pending = !version && drafts.get(id)
     if (pending) {
       draft = pending
       return
     }
     try {
-      const response = await fetch(`/api/items/${id}/note`)
+      const response = await fetch(`/api/items/${id}/note` + (version ? "?version=" + encodeURIComponent(version) : ""))
       if (!response.ok) throw new Error()
       const { text, version_id } = await response.json()
       draft = { text, saved: text, version_id, error: '' }
@@ -51,6 +52,7 @@
         }
         d.version_id = (await response.json()).version_id
         d.saved = text
+        window.dispatchEvent(new Event('agrat:saved'))
       }
       drafts.delete(key)
     } catch {
@@ -62,7 +64,7 @@
 
   function flush() {
     clearTimeout(timer)
-    if (!draft || draft.writing) return
+    if (version || !draft || draft.writing) return
     draft.error = ''
     if (draft.text === draft.saved) {
       drafts.delete(id)
@@ -77,6 +79,15 @@
     drafts.set(id, draft)
     clearTimeout(timer)
     timer = setTimeout(flush, 600)
+  }
+
+  function paste(e: ClipboardEvent & { currentTarget: HTMLTextAreaElement }) {
+    const url = e.clipboardData?.getData('text/plain').trim()
+    if (!url || version || !localCitation(url) || /[<>\s]/.test(url)) return
+    e.preventDefault()
+    const input = e.currentTarget
+    input.setRangeText('[Quote](<' + url + '>)', input.selectionStart, input.selectionEnd, 'end')
+    edit(input.value)
   }
 
   function warn(event: BeforeUnloadEvent) {
@@ -95,8 +106,8 @@
   <button onclick={load}>Retry loading note</button>
 {:else if draft}
   <div class="note">
-    <textarea aria-label="Markdown" value={draft.text} oninput={(e) => edit(e.currentTarget.value)} onblur={flush}></textarea>
-    <article aria-label="Preview" data-anchor-kind="md" data-version={draft.version_id}>{@html preview}</article>
+    <textarea readonly={!!version} onpaste={paste} aria-label="Markdown" value={draft.text} oninput={(e) => edit(e.currentTarget.value)} onblur={flush}></textarea>
+    <article {@attach cards} aria-label="Preview" data-anchor-kind="md" data-version={draft.version_id}>{@html preview}</article>
   </div>
   <small role="status">
     {#if draft.error}
@@ -118,4 +129,6 @@
   article :global(blockquote) { border-left: 2px solid var(--rule); padding-left: var(--s-4); }
   article :global(pre) { white-space: pre-wrap; }
   article :global(a) { color: inherit; }
+  article :global(a.quote) { display: grid; gap: var(--s-2); padding: var(--s-4); border: var(--border) solid var(--rule); border-radius: var(--radius); text-decoration: none; }
+  article :global(a.quote strong) { font-size: var(--text-lead); font-weight: var(--weight-semibold); }
 </style>

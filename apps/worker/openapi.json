@@ -293,7 +293,7 @@
         "operationId": "listItems",
         "summary": "Every live item in a space, folders first",
         "tags": [
-          "spaces"
+          "items"
         ],
         "responses": {
           "200": {

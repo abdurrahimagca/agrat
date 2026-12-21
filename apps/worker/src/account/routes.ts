@@ -1,8 +1,8 @@
 import { Hono } from 'hono'
 import type { AppContext } from '../env'
-import { doc, json } from '../http'
-import { getMe } from '../domain/spaces'
-import { Me } from '../schemas'
+import { doc, json } from '../lib/http'
+import { Me } from './schemas'
+import { getMe } from './service'
 
 export const account = new Hono<AppContext>().get(
   '/me',

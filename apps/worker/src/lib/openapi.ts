@@ -1,6 +1,6 @@
 import type { Hono } from 'hono'
 import { generateSpecs } from 'hono-openapi'
-import type { AppContext } from './env'
+import type { AppContext } from '../env'
 
 const documentation = {
   info: {

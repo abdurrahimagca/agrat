@@ -1,7 +1,7 @@
 import type { MiddlewareHandler } from 'hono'
 import type { AppContext } from '../env'
 import { database } from '../db'
-import { findOrCreateUser, type Identity } from '../domain/users'
+import { findOrCreateUser, type Identity } from './users'
 import { accessConfig, verifyAccessJwt } from './access'
 
 const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1'])

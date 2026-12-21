@@ -32,25 +32,37 @@ packages/
 
 ## API
 
-The Worker has four layers. Each knows only the one below it.
+The Worker is grouped by feature. Each feature folder holds everything for it:
 
 ```
 apps/worker/
-  migrations/    SQL for D1. The source of truth for the database
-  src/db/        Drizzle mirror of the migrations. test/schema.test.ts fails if they drift
-  src/schemas.ts The API contract: zod schemas for every input and response
-  src/domain/    What the app does: named functions that take the database and return contract types
-  src/routes/    Thin handlers: describe the route, validate input, call one domain function, return JSON
+  migrations/      SQL for D1, the source of truth for the database
+  src/
+    index.ts       mounts each feature's routes under /api and exports AppType
+    db/            Drizzle mirror of the migrations, shared by every feature
+    lib/           shared pieces: http.ts (input, doc, Failure), schemas.ts, openapi.ts, id.ts
+    auth/          Access JWT check, the requireUser middleware, first sign-in
+    account/       GET /me
+    spaces/        spaces
+    items/         the file tree
+  test/            cross-cutting tests: schema drift, OpenAPI, the test client
 ```
 
-- **One contract, three uses.** `src/schemas.ts` validates requests, types the responses (domain functions return `z.output` of them), and generates the OpenAPI document.
-- **Web client:** `apps/web/src/lib/api.ts` uses Hono's `hc` with the Worker's exported `AppType`, so paths, inputs and responses are checked by the compiler. `call()` returns the JSON or throws `ApiError`.
-- **Native clients:** `apps/worker/openapi.json` is generated with `bun run openapi` (in `apps/worker`) and committed. A test fails when it's stale. The live copy is at `/api/openapi.json`.
-- **Errors:** domain functions throw `Failure(status, code)`. Every error is `{ "error": code }`. Invalid input answers 400 with `issues` naming each failing field.
-- **Queries:** Drizzle, no SQL strings. Raw SQL is only for what Drizzle can't express, such as FTS5 search.
-- **Tests** run inside workerd with local D1 and R2 (`@cloudflare/vitest-plugin`) and call the API through the same typed client as the web app.
+A feature folder has the same four files:
 
-To add a route: add its input and response schemas to `schemas.ts`, a domain function that returns the response type, then a handler in `routes/` with `doc()`, `input()` and one call. Run `bun run openapi` and commit the result.
+- **`schemas.ts`:** zod schemas for its inputs and responses. They validate requests, type what the service returns, and generate the OpenAPI document.
+- **`service.ts`:** what the feature does, as named functions that take the database and return schema types. Features call each other's services, never each other's routes.
+- **`routes.ts`:** a Hono app of thin handlers. Each one has `doc()` for OpenAPI, `input()` for validation, one service call, and `c.json()`.
+- **`<feature>.test.ts`:** runs inside workerd with local D1 (`@cloudflare/vitest-plugin`) and calls the API through the same typed client as the web app.
+
+Across features:
+
+- **Queries** use Drizzle, with no SQL strings. Raw SQL is only for what Drizzle can't express, such as FTS5 search. `test/schema.test.ts` fails if `src/db/schema.ts` and the migrations disagree.
+- **Errors:** services throw `Failure(status, code)`. Every error is `{ "error": code }`, and invalid input answers 400 with `issues` naming each failing field.
+- **Web client:** `apps/web/src/lib/api.ts` uses Hono's `hc` with the exported `AppType`, so paths, inputs and responses are checked by the compiler. `call()` returns the JSON or throws `ApiError`.
+- **Native clients:** `apps/worker/openapi.json` is generated with `bun run openapi` (in `apps/worker`) and committed. `test/openapi.test.ts` fails when it's stale. The live copy is at `/api/openapi.json`.
+
+To add a feature: make a folder with `schemas.ts`, `service.ts`, `routes.ts` and a test, mount its routes in `src/index.ts`, then run `bun run openapi` and commit the result.
 
 ## Auth
 

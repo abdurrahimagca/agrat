@@ -1,15 +1,17 @@
 import { Hono } from 'hono'
 import type { z } from 'zod'
-import type * as schema from './schemas'
 import type { AppContext } from './env'
 import { requireUser } from './auth/middleware'
-import { onError } from './http'
-import { openapi } from './openapi'
-import { account } from './routes/account'
-import { spaces } from './routes/spaces'
-import { items } from './routes/items'
+import { onError } from './lib/http'
+import { openapi } from './lib/openapi'
+import { account } from './account/routes'
+import { spaces } from './spaces/routes'
+import { items } from './items/routes'
+import type { User as UserSchema } from './account/schemas'
+import type { Space as SpaceSchema } from './spaces/schemas'
+import type { Item as ItemSchema } from './items/schemas'
 
-/** Every /api route. The typed web client and the OpenAPI spec are both built from this. */
+/** Every /api route, one Hono app per feature. The typed web client and the OpenAPI spec are both built from this. */
 export const api = new Hono<AppContext>().route('/', account).route('/', spaces).route('/', items)
 export type AppType = typeof routes
 
@@ -24,6 +26,6 @@ app.onError(onError)
 
 export default app
 
-export type User = z.output<typeof schema.User>
-export type Space = z.output<typeof schema.Space>
-export type Item = z.output<typeof schema.Item>
+export type User = z.output<typeof UserSchema>
+export type Space = z.output<typeof SpaceSchema>
+export type Item = z.output<typeof ItemSchema>

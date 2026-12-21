@@ -1,8 +1,8 @@
 import { and, eq, getTableColumns, isNull, notExists, sql } from 'drizzle-orm'
 import { identities, spaces, users, type Database } from '../db'
 import type { User } from '../env'
-import { Failure } from '../http'
-import { uuidv7 } from '../id'
+import { Failure } from '../lib/http'
+import { uuidv7 } from '../lib/id'
 
 export type Identity = { provider: string; subject: string; email: string; emailVerified: boolean }
 

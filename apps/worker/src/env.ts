@@ -1,6 +1,6 @@
 import type { z } from 'zod'
 import type { Database } from './db'
-import type { User as UserSchema } from './schemas'
+import type { User as UserSchema } from './account/schemas'
 
 export type Env = {
   DB: D1Database

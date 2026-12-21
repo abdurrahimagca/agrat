@@ -1,9 +1,11 @@
 import { and, asc, desc, eq, sql } from 'drizzle-orm'
 import type { z } from 'zod'
-import { items, live, spaces, type Database } from '../db'
-import { Failure, notFound } from '../http'
-import { uuidv7 } from '../id'
-import type { Created, ItemList, NewItem } from '../schemas'
+import { items, live, type Database } from '../db'
+import { Failure } from '../lib/http'
+import { uuidv7 } from '../lib/id'
+import type { Created } from '../lib/schemas'
+import { checkSpace } from '../spaces/service'
+import type { ItemList, NewItem } from './schemas'
 
 export async function listItems(db: Database, userId: string, spaceId: string): Promise<z.output<typeof ItemList>> {
   const list = await db
@@ -26,12 +28,7 @@ export type Destination = Pick<z.output<typeof NewItem>, 'space_id' | 'area' | '
 
 /** Throws unless the user owns the space and, if given, a live folder in it in the same area. */
 export async function checkDestination(db: Database, userId: string, to: Destination) {
-  const space = await db
-    .select({ id: spaces.id })
-    .from(spaces)
-    .where(and(eq(spaces.id, to.space_id), eq(spaces.user_id, userId)))
-    .get()
-  if (!space) throw notFound()
+  await checkSpace(db, userId, to.space_id)
   if (!to.parent_id) return
   const parent = await db
     .select({ id: items.id })

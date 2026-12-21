@@ -8,6 +8,8 @@ export default defineConfig({
       src: 'node_modules/pdfjs-dist/' + name, dest: 'pdfjs/' + name, rename: { stripBase: true },
     })),
   })],
+  base: './',
+  build: { rolldownOptions: { input: ['index.html', 'shared-viewer.html'] } },
   server: {
     port: 5173,
     proxy: { '/api': 'http://localhost:8787', '/share': 'http://localhost:8787' },

@@ -1,0 +1,48 @@
+.account {
+  display: grid;
+  gap: var(--s-4);
+  max-width: var(--measure);
+  margin: auto;
+  padding: var(--s-5);
+  background: var(--sheet);
+  color: var(--ink);
+  border: none;
+  border-radius: var(--radius);
+  overflow-wrap: anywhere;
+}
+.account:not([open]) {
+  display: none;
+}
+.account::backdrop {
+  background: rgb(0 0 0 / 0.3);
+}
+.account :is(header, article, label) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-3);
+}
+.account :is(button, input, select),
+.action {
+  font: inherit;
+  color: inherit;
+  background: var(--panel);
+  border: 0;
+  min-height: var(--control-h);
+  border-radius: var(--radius);
+  padding-inline: var(--s-3);
+  min-width: 0;
+}
+.account button,
+.action {
+  cursor: pointer;
+}
+.account button:hover,
+.action:hover {
+  background: var(--ink);
+  color: var(--on-ink);
+}
+.account a {
+  color: inherit;
+}

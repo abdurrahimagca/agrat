@@ -16,8 +16,6 @@ frames and canvas-only content may only show the excerpt.
 
 Create a collection with the plus button. Select an item, then expand the
 collection and add the selection. Removing it leaves its original location
-untouched. Cmd/Ctrl+Shift+Space opens quick capture, as does the desktop
-shell's agrat:capture event. Notes expire from the Inbox after 30 days unless
+untouched. Cmd/Ctrl+Shift+Space opens quick capture. Notes expire from the Inbox after 30 days unless
 kept. Clear soft deletes an item. Physical cleanup is separate. File capture
-requires the upload API. The native shell and reader branches need integration
-with this branch before testing their shortcuts and navigation together.
+requires the upload API.

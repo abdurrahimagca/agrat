@@ -65,14 +65,7 @@
       controller.abort()
     }
   })
-  onMount(() => {
-    const show = () => launch('capture')
-    window.addEventListener('agrat:capture', show)
-    return () => {
-      controller.abort()
-      window.removeEventListener('agrat:capture', show)
-    }
-  })
+  onMount(() => () => controller.abort())
 
   async function launch(next: typeof mode, row?: Row) {
     value = row?.name ?? ''

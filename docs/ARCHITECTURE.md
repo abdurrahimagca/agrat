@@ -13,7 +13,7 @@ _Draft v0, 2026-12-20._
 | Users | Multi-user from day one. Each person has a private library |
 | File storage | R2. A `Storage` interface leaves room for a Google Drive adapter later |
 | Data | D1 (SQLite): file tree, annotations, anchors, links, shares, full-text search (FTS5) |
-| Native | Tauri 2 builds a Linux AppImage, a macOS app and an Android APK |
+| Native | Planned: real native apps that talk to the same API. No web wrapper |
 | CLI | `agrat`, a single binary compiled with Bun |
 | MCP | `agrat mcp`, a stdio server inside the CLI |
 | Sharing | `/share/<slug>` links on the same domain, public or password-protected. Visitors can read and, if the owner allows it, comment |
@@ -26,7 +26,6 @@ _Draft v0, 2026-12-20._
 apps/
   worker/   Hono API, D1 migrations, R2, serves the web build as static assets
   web/      Svelte app
-  native/   Tauri 2 shell around apps/web
   cli/      agrat CLI and MCP server
 packages/
   core/     shared types, anchor model, API client
@@ -84,7 +83,6 @@ PDF and EPUB rendering are the core of the app. Rules for both:
 - **Cache.** Recently rendered pages are kept as `ImageBitmap`s in a small LRU cache. Native apps keep downloaded files on disk, keyed by `sha256`, so reopening a file costs no network.
 - **EPUB:** foliate-js, which loads one section at a time and paginates with CSS columns. The highlight follows the text when the font size changes.
 - **Budgets** (checked on a mid-range Android phone): first page under 1s on a warm cache, scrolling at 60fps, and memory under 300MB for a 500-page PDF.
-- **Escape hatch:** if pdf.js in the Android WebView misses the budgets, a Tauri plugin can render with native PDFium and pass bitmaps to the same UI.
 
 ## Open
 

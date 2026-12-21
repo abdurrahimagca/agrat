@@ -82,17 +82,8 @@
       const cached = cache.get(id)
       if (cached) canvas.getContext('2d')!.drawImage(cached, 0, 0)
       else {
-        try {
-          task = page.render({ canvas, viewport, transform: [dpr, 0, 0, dpr, 0, 0] })
-          await task.promise
-        } catch (error) {
-          const native = (window as Window & {renderAndroidPdf?: (file: Blob, page: number, width: number) => Promise<string>}).renderAndroidPdf
-          if (!native || signal.aborted) throw error
-          const img = new Image()
-          img.src = await native(await (await fetch(url, { signal })).blob(), n, canvas.width)
-          await img.decode()
-          canvas.getContext('2d')!.drawImage(img, 0, 0, canvas.width, canvas.height)
-        }
+        task = page.render({ canvas, viewport, transform: [dpr, 0, 0, dpr, 0, 0] })
+        await task.promise
         if (signal.aborted) return
         if (typeof createImageBitmap === 'function') {
           createImageBitmap(canvas).then(bitmap => {

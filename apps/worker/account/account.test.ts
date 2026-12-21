@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { as } from '../../test/client'
+import { as } from '../test/client'
 
 test('first sign-in creates the user and a Personal space, once', async () => {
   const alice = as('alice@example.com')

@@ -1,7 +1,7 @@
 import { env as bindings } from 'cloudflare:workers'
 import { hc } from 'hono/client'
-import app, { type AppType } from '../src/index'
-import type { Env } from '../src/env'
+import app, { type AppType } from '../index'
+import type { Env } from '../env'
 
 export const env = bindings as unknown as Env
 

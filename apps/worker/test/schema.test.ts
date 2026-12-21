@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest'
 import { getTableConfig, SQLiteTable } from 'drizzle-orm/sqlite-core'
-import * as schema from '../src/db/schema'
+import * as schema from '../db/schema'
 import { env } from './client'
 
 const tables = Object.values(schema).filter((t) => t instanceof SQLiteTable) as SQLiteTable[]

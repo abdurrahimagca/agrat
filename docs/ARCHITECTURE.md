@@ -36,16 +36,15 @@ The Worker is grouped by feature. Each feature folder holds everything for it:
 
 ```
 apps/worker/
-  migrations/      SQL for D1, the source of truth for the database
-  src/
-    index.ts       mounts each feature's routes under /api and exports AppType
-    db/            Drizzle mirror of the migrations, shared by every feature
-    lib/           shared pieces: http.ts (input, doc, Failure), schemas.ts, openapi.ts, id.ts
-    auth/          Access JWT check, the requireUser middleware, first sign-in
-    account/       GET /me
-    spaces/        spaces
-    items/         the file tree
-  test/            cross-cutting tests: schema drift, OpenAPI, the test client
+  migrations/  SQL for D1, the source of truth for the database
+  index.ts     mounts each feature's routes under /api and exports AppType
+  db/          Drizzle mirror of the migrations, shared by every feature
+  lib/         shared pieces: http.ts (input, doc, Failure), schemas.ts, openapi.ts, id.ts
+  auth/        Access JWT check, the requireUser middleware, first sign-in
+  account/     GET /me
+  spaces/      spaces
+  items/       the file tree
+  test/        cross-cutting tests: schema drift, OpenAPI, the test client
 ```
 
 A feature folder has the same four files:
@@ -57,12 +56,12 @@ A feature folder has the same four files:
 
 Across features:
 
-- **Queries** use Drizzle, with no SQL strings. Raw SQL is only for what Drizzle can't express, such as FTS5 search. `test/schema.test.ts` fails if `src/db/schema.ts` and the migrations disagree.
+- **Queries** use Drizzle, with no SQL strings. Raw SQL is only for what Drizzle can't express, such as FTS5 search. `test/schema.test.ts` fails if `db/schema.ts` and the migrations disagree.
 - **Errors:** services throw `Failure(status, code)`. Every error is `{ "error": code }`, and invalid input answers 400 with `issues` naming each failing field.
 - **Web client:** `apps/web/src/lib/api.ts` uses Hono's `hc` with the exported `AppType`, so paths, inputs and responses are checked by the compiler. `call()` returns the JSON or throws `ApiError`.
 - **Native clients:** `apps/worker/openapi.json` is generated with `bun run openapi` (in `apps/worker`) and committed. `test/openapi.test.ts` fails when it's stale. The live copy is at `/api/openapi.json`.
 
-To add a feature: make a folder with `schemas.ts`, `service.ts`, `routes.ts` and a test, mount its routes in `src/index.ts`, then run `bun run openapi` and commit the result.
+To add a feature: make a folder with `schemas.ts`, `service.ts`, `routes.ts` and a test, mount its routes in `index.ts`, then run `bun run openapi` and commit the result.
 
 ## Auth
 
@@ -79,7 +78,7 @@ anyone ──► /share/* (Access bypass) ──► Worker checks the share's ow
 
 ## Data model
 
-The schema lives in [`apps/worker/migrations/`](../apps/worker/migrations/), mirrored for queries in [`apps/worker/src/db/schema.ts`](../apps/worker/src/db/schema.ts).
+The schema lives in [`apps/worker/migrations/`](../apps/worker/migrations/), mirrored for queries in [`apps/worker/db/schema.ts`](../apps/worker/db/schema.ts).
 
 - **Users vs identities:** `users` holds the person and `identities` holds their login methods (`cf_access` today, `google`/`github`/`email` later). Moving from Access to public accounts adds identity rows, and data stays on the same user id.
 - **Account linking:** a new login only links to an existing user through a *verified* email.

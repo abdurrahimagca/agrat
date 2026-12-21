@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { as } from '../../test/client'
+import { as } from '../test/client'
 
 const alice = as('alice@example.com')
 const bob = as('bob@example.com')

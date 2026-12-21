@@ -1,4 +1,4 @@
-// Typed mirror of the SQL in ../../migrations. Migrations stay the source of truth for D1;
+// Typed mirror of the SQL in ../migrations. Migrations stay the source of truth for D1;
 // test/schema.test.ts fails if a table or column here drifts from them.
 // Keys use the column names so rows pass straight through to API responses.
 // The item_text FTS5 table isn't modelled here. Search queries it with raw SQL.

@@ -30,7 +30,7 @@
   },
   "exports": {
     "./api": {
-      "types": "./dist/types/worker/src/index.d.ts"
+      "types": "./dist/types/worker/index.d.ts"
     }
   }
 }

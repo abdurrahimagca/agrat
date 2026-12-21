@@ -1,8 +1,34 @@
-// Typed mirror of the SQL in ../migrations. Migrations stay the source of truth for D1;
-// test/schema.test.ts fails if a table or column here drifts from them.
+// The database, written once. `bun run db:generate` turns changes here into SQL migrations in ../migrations,
+// and API schemas are derived from these tables with drizzle-zod.
 // Keys use the column names so rows pass straight through to API responses.
-// The item_text FTS5 table isn't modelled here. Search queries it with raw SQL.
-import { sqliteTable, text, integer, index, primaryKey } from 'drizzle-orm/sqlite-core'
+// The item_text FTS5 table can't be described here. It lives in 0001_init.sql and search queries it with raw SQL.
+import { sql } from 'drizzle-orm'
+import {
+  check,
+  index,
+  integer,
+  primaryKey,
+  sqliteTable,
+  text,
+  unique,
+  type AnySQLiteColumn,
+  type SQLiteColumn,
+} from 'drizzle-orm/sqlite-core'
+
+/** CHECK (column IN (...)), so the database enforces the same values as the column's enum type. */
+const oneOf = (column: SQLiteColumn, values: readonly string[]) =>
+  check(
+    `${column.name}_check`,
+    sql`${sql.identifier(column.name)} IN (${sql.raw(values.map((v) => `'${v}'`).join(', '))})`,
+  )
+
+export const areas = ['inbox', 'library'] as const
+export const itemKinds = ['folder', 'file', 'note'] as const
+export const collectionKinds = ['shelf', 'view'] as const
+export const shareTargets = ['item', 'collection'] as const
+export const shareModes = ['public', 'password'] as const
+export const annotationKinds = ['highlight', 'ink', 'comment', 'image'] as const
+export const annotationStatuses = ['open', 'resolved'] as const
 
 export const users = sqliteTable('users', {
   id: text().primaryKey(),
@@ -27,7 +53,7 @@ export const identities = sqliteTable(
     created_at: integer().notNull(),
     last_used_at: integer(),
   },
-  (t) => [index('identities_user').on(t.user_id)],
+  (t) => [unique().on(t.provider, t.subject), index('identities_user').on(t.user_id)],
 )
 
 export const apiTokens = sqliteTable(
@@ -62,9 +88,6 @@ export const spaces = sqliteTable(
   (t) => [index('spaces_user').on(t.user_id, t.position)],
 )
 
-export const areas = ['inbox', 'library'] as const
-export const kinds = ['folder', 'file', 'note'] as const
-
 export const items = sqliteTable(
   'items',
   {
@@ -75,9 +98,9 @@ export const items = sqliteTable(
     space_id: text()
       .notNull()
       .references(() => spaces.id),
-    parent_id: text(),
+    parent_id: text().references((): AnySQLiteColumn => items.id),
     area: text({ enum: areas }).notNull(),
-    kind: text({ enum: kinds }).notNull(),
+    kind: text({ enum: itemKinds }).notNull(),
     format: text(),
     name: text().notNull(),
     mime: text(),
@@ -87,7 +110,7 @@ export const items = sqliteTable(
     updated_at: integer().notNull(),
     deleted_at: integer(),
   },
-  (t) => [index('items_space').on(t.user_id, t.space_id, t.parent_id)],
+  (t) => [index('items_space').on(t.user_id, t.space_id, t.parent_id), oneOf(t.area, areas), oneOf(t.kind, itemKinds)],
 )
 
 export const itemVersions = sqliteTable(
@@ -115,13 +138,13 @@ export const collections = sqliteTable(
     space_id: text()
       .notNull()
       .references(() => spaces.id),
-    parent_id: text(),
-    kind: text({ enum: ['shelf', 'view'] }).notNull(),
+    parent_id: text().references((): AnySQLiteColumn => collections.id),
+    kind: text({ enum: collectionKinds }).notNull(),
     name: text().notNull(),
     query: text(),
     created_at: integer().notNull(),
   },
-  (t) => [index('collections_space').on(t.user_id, t.space_id)],
+  (t) => [index('collections_space').on(t.user_id, t.space_id), oneOf(t.kind, collectionKinds)],
 )
 
 export const collectionItems = sqliteTable(
@@ -146,10 +169,10 @@ export const shares = sqliteTable(
       .notNull()
       .references(() => users.id),
     slug: text().notNull().unique(),
-    target_kind: text({ enum: ['item', 'collection'] }).notNull(),
+    target_kind: text({ enum: shareTargets }).notNull(),
     target_id: text().notNull(),
     target_anchor: text(),
-    mode: text({ enum: ['public', 'password'] }).notNull(),
+    mode: text({ enum: shareModes }).notNull(),
     password_hash: text(),
     show_annotations: integer({ mode: 'boolean' }).notNull().default(true),
     allow_download: integer({ mode: 'boolean' }).notNull().default(false),
@@ -158,7 +181,7 @@ export const shares = sqliteTable(
     revoked_at: integer(),
     created_at: integer().notNull(),
   },
-  (t) => [index('shares_user').on(t.user_id)],
+  (t) => [index('shares_user').on(t.user_id), oneOf(t.target_kind, shareTargets), oneOf(t.mode, shareModes)],
 )
 
 export const guests = sqliteTable(
@@ -185,21 +208,23 @@ export const annotations = sqliteTable(
     item_id: text()
       .notNull()
       .references(() => items.id),
-    kind: text({ enum: ['highlight', 'ink', 'comment', 'image'] }).notNull(),
+    kind: text({ enum: annotationKinds }).notNull(),
     anchor: text().notNull(),
     body: text(),
     color: text(),
-    parent_id: text(),
+    parent_id: text().references((): AnySQLiteColumn => annotations.id),
     author_guest_id: text().references(() => guests.id),
-    status: text({ enum: ['open', 'resolved'] })
-      .notNull()
-      .default('open'),
+    status: text({ enum: annotationStatuses }).notNull().default('open'),
     orphaned_at: integer(),
     created_at: integer().notNull(),
     updated_at: integer().notNull(),
     deleted_at: integer(),
   },
-  (t) => [index('annotations_item').on(t.user_id, t.item_id)],
+  (t) => [
+    index('annotations_item').on(t.user_id, t.item_id),
+    oneOf(t.kind, annotationKinds),
+    oneOf(t.status, annotationStatuses),
+  ],
 )
 
 export const links = sqliteTable(

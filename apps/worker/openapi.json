@@ -16,9 +16,7 @@
         "type": "object",
         "properties": {
           "id": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 64
+            "type": "string"
           },
           "email": {
             "type": "string"
@@ -53,9 +51,7 @@
         "type": "object",
         "properties": {
           "id": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 64
+            "type": "string"
           },
           "name": {
             "type": "string"
@@ -109,20 +105,12 @@
         "type": "object",
         "properties": {
           "id": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 64
+            "type": "string"
           },
           "parent_id": {
-            "anyOf": [
-              {
-                "type": "string",
-                "minLength": 1,
-                "maxLength": 64
-              },
-              {
-                "type": "null"
-              }
+            "type": [
+              "string",
+              "null"
             ]
           },
           "area": {
@@ -425,6 +413,18 @@
                     "minLength": 1,
                     "maxLength": 64
                   },
+                  "area": {
+                    "type": "string",
+                    "enum": [
+                      "inbox",
+                      "library"
+                    ]
+                  },
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
+                  },
                   "parent_id": {
                     "default": null,
                     "anyOf": [
@@ -438,31 +438,19 @@
                       }
                     ]
                   },
-                  "area": {
-                    "type": "string",
-                    "enum": [
-                      "inbox",
-                      "library"
-                    ]
-                  },
                   "kind": {
                     "type": "string",
                     "enum": [
                       "folder",
                       "note"
                     ]
-                  },
-                  "name": {
-                    "type": "string",
-                    "minLength": 1,
-                    "maxLength": 200
                   }
                 },
                 "required": [
                   "space_id",
                   "area",
-                  "kind",
-                  "name"
+                  "name",
+                  "kind"
                 ]
               }
             }

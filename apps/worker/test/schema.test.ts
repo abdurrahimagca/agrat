@@ -5,6 +5,8 @@ import { env } from './client'
 
 const tables = Object.values(schema).filter((t) => t instanceof SQLiteTable) as SQLiteTable[]
 
+// The baseline 0001_init.sql was written by hand. This checks that it plus the generated migrations
+// produce the tables db/schema.ts describes.
 test('schema.ts matches the migrations', async () => {
   const db = env.DB
   const { results: live } = await db

@@ -2,6 +2,43 @@
   import { api, ApiError, type Item, type Space, type User } from './lib/api'
   import Tree from './lib/Tree.svelte'
 
+  import { upload } from './lib/upload'
+
+  let uploadError = $state('')
+  function dropzone(node: HTMLElement, area?: Item['area']) {
+    function over(e: DragEvent) {
+      if (e.dataTransfer?.types.includes('Files')) e.preventDefault()
+    }
+    async function drop(e: DragEvent) {
+      if (!e.dataTransfer?.files.length) return
+      e.preventDefault()
+      const id = spaceId
+      if (!id) return
+      const folderId = (e.target as Element).closest<HTMLElement>('[data-folder]')?.dataset.folder
+      const folder = area ? items.find(i => i.id === folderId) : selected
+      const destination = area ?? folder?.area ?? 'inbox'
+      const parent = folder?.kind === 'folder' ? folder.id : folder?.parent_id
+      uploadError = ''
+      for (const file of Array.from(e.dataTransfer.files)) {
+        try {
+          const created = await upload(file, id, destination, parent ?? undefined)
+          if (spaceId === id) {
+            await loadItems(id)
+            if (spaceId === id) selected = items.find(i => i.id === created.id) ?? null
+          }
+        } catch {
+          uploadError = 'Upload failed — ' + file.name
+        }
+      }
+    }
+    node.addEventListener('dragover', over)
+    node.addEventListener('drop', drop)
+    return () => {
+      node.removeEventListener('dragover', over)
+      node.removeEventListener('drop', drop)
+    }
+  }
+
   type Draft = { area: Item['area']; kind: 'folder' | 'note' } | { space: true }
 
   let user = $state<User | null>(null)
@@ -89,7 +126,7 @@
       </nav>
 
       {#each [{ area: 'inbox', title: 'Inbox', list: inbox, kind: 'note', action: 'New note' }, { area: 'library', title: 'Library', list: library, kind: 'folder', action: 'New folder' }] as section (section.area)}
-        <section class="section">
+        <section class="section" {@attach (node) => dropzone(node, section.area as Item['area'])}>
           <div class="section-head">
             <h3>{section.title}</h3>
             <button class="btn" onclick={() => startDraft({ area: section.area as Item['area'], kind: section.kind as 'folder' | 'note' })}>
@@ -104,7 +141,8 @@
       {/each}
     </aside>
 
-    <main class="main">
+    <main class="main" {@attach dropzone}>
+      {#if uploadError}<p role="alert">{uploadError}</p>{/if}
       <h2>{selected?.name ?? space?.name ?? ''}</h2>
     </main>
   </div>

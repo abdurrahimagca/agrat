@@ -1,5 +1,7 @@
 <script lang="ts">
   import Readers from './lib/Readers/Readers.svelte'
+  import Formats from './lib/Formats/Formats.svelte'
+  import { formatOf } from './lib/Formats/documents'
   import { api, ApiError, type Item, type Space, type User } from './lib/api'
   import Tree from './lib/Tree.svelte'
 
@@ -147,7 +149,11 @@
       <h2>{selected?.name ?? space?.name ?? ''}</h2>
       {#if selected?.kind === 'file'}
         {#key selected.id}
-          <Readers item={selected} />
+          {#if ['html', 'docx', 'csv', 'image'].includes(formatOf(selected) ?? '')}
+            <Formats item={selected} />
+          {:else}
+            <Readers item={selected} />
+          {/if}
         {/key}
       {/if}
     </main>

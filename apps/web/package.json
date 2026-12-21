@@ -22,8 +22,11 @@
   "dependencies": {
     "@agrat/tokens": "workspace:*",
     "@fontsource-variable/geist": "^5.3.1",
+    "@types/papaparse": "^5.5.3",
     "dompurify": "^3.5.2",
     "foliate-js": "^1.0.1",
+    "mammoth": "^1.13.1",
+    "papaparse": "^5.7.2",
     "pdfjs-dist": "^6.5.438"
   }
 }

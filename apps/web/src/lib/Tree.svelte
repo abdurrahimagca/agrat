@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { Item } from './api'
+  import Empty from './Empty.svelte'
   import Tree from './Tree.svelte'
 
   let {
@@ -39,6 +40,8 @@
       </li>
     {/each}
   </ul>
+{:else if parentId}
+  <Empty label="Empty folder"/>
 {/if}
 
 <style>

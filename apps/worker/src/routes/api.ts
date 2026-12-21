@@ -2,6 +2,7 @@ import { files } from './files'
 import { citations } from './citations'
 import { notes } from './notes'
 import { annotations } from './annotations'
+import { library } from './library'
 import { Hono } from 'hono'
 import { z } from 'zod'
 import type { AppContext } from '../env'
@@ -92,3 +93,4 @@ api.post('/items', async (c) => {
     .run()
   return c.json({ id }, 201)
 })
+api.route('/', library)

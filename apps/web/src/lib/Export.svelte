@@ -1,10 +1,9 @@
 <script lang="ts">
   import { onDestroy } from 'svelte'
-  import type { Item } from './api'
+  import { api, call, contentUrl, type Item } from './api'
   import { markdown, type Snapshot } from './documentExport'
 
   let { item }: { item: Item } = $props()
-  const path = $derived('/api/items/' + item.id)
   const pdf = $derived(item.format === 'pdf')
   const stem = $derived(item.name.replace(/\.(pdf|md|markdown)$/i, ''))
   let modal: HTMLDialogElement
@@ -33,9 +32,9 @@
     clear()
     busy = true
     try {
-      const snapshot: Snapshot = await (await get(path + '/annotations')).json()
+      const snapshot: Snapshot = await call(api.items[':itemId'].annotations.$get({ param: { itemId: item.id } }))
       if (!comments) snapshot.annotations = snapshot.annotations.filter(a => a.kind !== 'comment')
-      const content = path + '/content?version=' + encodeURIComponent(snapshot.version_id)
+      const content = contentUrl(item.id, snapshot.version_id)
       let blob: Blob
       if (pdf) {
         const { annotatedPdf } = await import('./pdfExport')
@@ -59,7 +58,7 @@
 <button onclick={() => modal.showModal()}>Export</button>
 <dialog bind:this={modal} aria-label="Export" onclose={clear}>
   <header>
-    <a href={path + '/content'} download={item.name}>Original</a>
+    <a href={contentUrl(item.id)} download={item.name}>Original</a>
     <label><input type="checkbox" bind:checked={comments} onchange={clear} disabled={busy} /> Comments</label>
     {#if preview}
       <a href={preview} download={stem + (pdf ? '-annotated.pdf' : '-annotated.md')}>Download</a>

@@ -1,9 +1,10 @@
 <script lang="ts">
   import { onMount, tick } from 'svelte'
-  import { request, type Item } from './api'
+  import { api, call, type CollectionRow, type Item, type SearchHit } from './api'
   import Empty from './Empty.svelte'
-  type Result = { id: string; name: string; space_id: string; snippet: string; locator: string | null }
-  type Row = { id: string; name: string; item_id: string | null; item_name: string; space_id: string }
+  import { upload } from './upload'
+  type Result = SearchHit
+  type Row = CollectionRow
   let {
     spaceId,
     selected,
@@ -30,13 +31,11 @@
   const controller = new AbortController()
   let revision = $state(0)
   const shelves = $derived([...new Map(rows.map((row) => [row.id, row])).values()])
-  const path = $derived('/spaces/' + spaceId + '/collections')
-
   async function load() {
-    const source = path
+    const space = spaceId
     try {
-      const data = await request<{ results: Row[] }>(source)
-      if (source === path) rows = data.results
+      const data = await call(api.spaces[':space'].collections.$get({ param: { space } }))
+      if (space === spaceId) rows = data.results
     } catch {
       error = 'Collections unavailable'
     }
@@ -55,9 +54,7 @@
     const controller = new AbortController()
     const timer = setTimeout(async () => {
       try {
-        const data = await request<{ results: Result[] }>('/search?q=' + encodeURIComponent(q), {
-          signal: controller.signal,
-        })
+        const data = await call(api.search.$get({ query: { q } }, { init: { signal: controller.signal } }))
         if (!controller.signal.aborted) results = data.results
       } catch {
         if (!controller.signal.aborted) error = 'Search unavailable'
@@ -108,20 +105,17 @@
     }
   }
 
-  async function mutate(url: string, method: string, data?: object | File) {
+  /** Runs one change, then reloads collections, and the item list too when `items` is set. */
+  async function mutate(work: () => Promise<unknown>, { items = false } = {}) {
     if (busy) return
     busy = true
     error = ''
     try {
-      await request(url, {
-        method,
-        body: data instanceof File ? data : JSON.stringify(data),
-        headers: data instanceof File ? { 'content-type': data.type || 'application/octet-stream' } : {},
-      })
+      await work()
       if (dialog.open) dialog.close()
       value = ''
       await load()
-      if (!url.includes('/collections')) await refresh()
+      if (items) await refresh()
     } catch {
       error = 'Could not save'
     } finally {
@@ -134,9 +128,27 @@
       return
     }
     if (!value.trim()) return
+    const json = { name: value }
+    const space = { space: spaceId }
     if (mode === 'collection')
-      mutate(editing ? '/collections/' + editing : path, editing ? 'PATCH' : 'POST', { name: value })
-    else mutate('/spaces/' + spaceId + '/capture', 'POST', { text: value })
+      mutate(() =>
+        editing
+          ? call(api.collections[':id'].$patch({ param: { id: editing }, json }))
+          : call(api.spaces[':space'].collections.$post({ param: space, json })),
+      )
+    else
+      mutate(() => call(api.spaces[':space'].capture.$post({ param: space, json: { text: value } })), {
+        items: true,
+      })
+  }
+  function inbox(action: 'keep' | 'clear') {
+    const id = selected?.id
+    if (id) mutate(() => call(api.items[':id'].inbox.$post({ param: { id }, json: { action } })), { items: true })
+  }
+  function collect(id: string, item: string, add: boolean) {
+    const param = { id, item }
+    const route = api.collections[':id'].items[':item']
+    mutate(() => (add ? call(route.$put({ param })) : call(route.$delete({ param }))))
   }
   function follow(result: Result) {
     dialog.close()
@@ -151,13 +163,13 @@
 </div>
 {#if selected?.area === 'inbox' && selected.kind !== 'folder'}
   <div class="line">
-    <button onclick={() => mutate('/items/' + selected?.id + '/inbox', 'POST', { action: 'keep' })}>
+    <button onclick={() => inbox('keep')}>
       Keep in Library
     </button>
     <button
       onclick={() => {
         if (confirm('Clear this item?'))
-          mutate('/items/' + selected?.id + '/inbox', 'POST', { action: 'clear' })
+          inbox('clear')
       }}
     >
       Clear
@@ -177,23 +189,23 @@
         <button onclick={() => launch('collection', shelf)}>Rename</button>
         <button
           onclick={() => {
-            if (confirm('Delete collection?')) mutate('/collections/' + shelf.id, 'DELETE')
+            if (confirm('Delete collection?')) mutate(() => call(api.collections[':id'].$delete({ param: { id: shelf.id } })))
           }}
         >
           Delete
         </button>
       </div>
       {#if selected && !rows.some((row) => row.id === shelf.id && row.item_id === selected?.id)}
-        <button onclick={() => mutate('/collections/' + shelf.id + '/items/' + selected?.id, 'PUT')}>
+        <button onclick={() => collect(shelf.id, selected.id, true)}>
           + {selected.name}
         </button>
       {/if}
       {#each rows.filter((row) => row.id === shelf.id && row.item_id) as row}
         <div class="line">
-          <button onclick={() => open(row.item_id!, row.space_id)}>{row.item_name}</button>
+          <button onclick={() => open(row.item_id!, row.space_id!)}>{row.item_name}</button>
           <button
             aria-label={'Remove ' + row.item_name}
-            onclick={() => mutate('/collections/' + shelf.id + '/items/' + row.item_id, 'DELETE')}
+            onclick={() => collect(shelf.id, row.item_id!, false)}
           >
             ×
           </button>
@@ -219,12 +231,7 @@
             type="file"
             onchange={(e) => {
               const f = e.currentTarget.files?.[0]
-              if (f)
-                mutate(
-                  '/uploads?space_id=' + spaceId + '&area=inbox&name=' + encodeURIComponent(f.name),
-                  'POST',
-                  f,
-                )
+              if (f) mutate(() => upload(f, spaceId, 'inbox'), { items: true })
               e.currentTarget.value = ''
             }}
           />

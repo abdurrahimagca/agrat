@@ -6,6 +6,7 @@
 
 <script lang="ts">
   import { cards, localCitation } from './citations'
+  import { api, ApiError, call } from './api'
   import { onMount } from 'svelte'
   import { marked } from 'marked'
   import DOMPurify from 'dompurify'
@@ -28,9 +29,7 @@
       return
     }
     try {
-      const response = await fetch(`/api/items/${id}/note` + (version ? "?version=" + encodeURIComponent(version) : ""))
-      if (!response.ok) throw new Error()
-      const { text, version_id } = await response.json()
+      const { text, version_id } = await call(api.items[':id'].note.$get({ param: { id }, query: { version } }))
       draft = { text, saved: text, version_id, error: '' }
     } catch {
       failed = true
@@ -41,22 +40,20 @@
     try {
       while (d.text !== d.saved) {
         const text = d.text
-        const response = await fetch(`/api/items/${key}/note`, {
-          method: 'PUT', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ text, version_id: d.version_id }),
-        })
-        if (!response.ok) {
-          d.error = response.status === 409 ? 'Note changed elsewhere. Copy your edits before reloading.'
-            : response.status === 413 ? 'Note exceeds 96 KiB.' : 'Couldn’t save'
-          return
-        }
-        d.version_id = (await response.json()).version_id
+        const saved = await call(
+          api.items[':id'].note.$put({ param: { id: key }, json: { text, version_id: d.version_id } }),
+        )
+        d.version_id = saved.version_id
         d.saved = text
         window.dispatchEvent(new Event('agrat:saved'))
       }
       drafts.delete(key)
-    } catch {
-      d.error = 'Couldn’t save'
+    } catch (e) {
+      const status = e instanceof ApiError ? e.status : 0
+      d.error =
+        status === 409 ? 'Note changed elsewhere. Copy your edits before reloading.'
+        : status === 413 ? 'Note exceeds 96 KiB.'
+        : 'Couldn’t save'
     } finally {
       d.writing = undefined
     }

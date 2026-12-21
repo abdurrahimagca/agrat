@@ -1,9 +1,9 @@
 <script lang="ts">
-  import type { Item } from '../api'
+  import { contentUrl, type Item } from '../api'
   import Pdf from './Pdf.svelte'
   import Epub from './Epub.svelte'
   let { item, src }: { item: Item & {version?:string}; src?: string } = $props()
-  const url = $derived(src ?? '/api/items/' + encodeURIComponent(item.id) + '/content' + (item.version ? '?version=' + encodeURIComponent(item.version) : ''))
+  const url = $derived(src ?? contentUrl(item.id, item.version))
   const type = $derived(item.format?.toLowerCase() || item.name.split('.').pop()?.toLowerCase())
 </script>
 

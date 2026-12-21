@@ -22,11 +22,13 @@
   },
   "dependencies": {
     "@agrat/tokens": "workspace:*",
+    "@agrat/worker": "workspace:*",
     "@fontsource-variable/geist": "^5.3.1",
     "@types/papaparse": "^5.5.3",
     "dompurify": "^3.5.2",
     "fflate": "^0.8.4",
     "foliate-js": "^1.0.1",
+    "hono": "^5.0.3",
     "htmlparser2": "^12.0.0",
     "mammoth": "^1.13.1",
     "marked": "^18.4.2",

@@ -1,15 +1,15 @@
 <script lang="ts">
   import { onMount, untrack, type Snippet } from 'svelte'
   import { capture, resolve, type Anchor, type SelectionInfo } from './anchors'
+  import { api, call, type AnnotationRow } from './api'
 
-  type Annotation = {
-    id: string; kind: 'highlight' | 'comment'; anchor: Anchor; body: string | null
-    guest_name: string | null; orphaned_at: number | null
-  }
+  type Annotation = Omit<AnnotationRow, 'kind' | 'anchor'> & { kind: 'highlight' | 'comment'; anchor: Anchor }
   type Layout = { row: Annotation; rects: DOMRect[]; top: number; x: number; y: number }
   let { itemId, children }: { itemId: string; children?: Snippet } = $props()
   const id = untrack(() => itemId)
-  const endpoint = '/api/items/' + encodeURIComponent(id) + '/annotations'
+  const route = api.items[':itemId'].annotations
+  const param = { itemId: id }
+  const one = (key: string) => ({ param: { itemId: id, id: key } })
   let content: HTMLDivElement
   let shell: HTMLDivElement
   let offset = $state({ left: 0, top: 0 })
@@ -33,28 +33,19 @@
 
   async function load() {
     try {
-      const res = await fetch(endpoint)
-      if (!res.ok) throw new Error()
-      const data = await res.json()
+      const data = await call(route.$get({ param }))
       version = data.version_id
-      rows = data.annotations.filter((a: Annotation) => a.kind === 'highlight' || a.kind === 'comment')
+      rows = data.annotations.filter((a): a is Annotation => a.kind === 'highlight' || a.kind === 'comment')
       error = false
       schedule()
     } catch { error = true }
   }
 
-  async function write(method: string, suffix: string, data?: object) {
-    const res = await fetch(endpoint + suffix, {
-      method, headers: { 'content-type': 'application/json' }, body: JSON.stringify(data),
-    })
-    if (!res.ok) throw new Error()
-  }
-
-  async function save(method: string, suffix: string, data?: object) {
+  async function save(work: () => Promise<unknown>) {
     if (busy) return
     busy = true
     try {
-      await write(method, suffix, data)
+      await work()
       editing = ''
       pending = selection = null
       draft = ''
@@ -99,7 +90,7 @@
       if (disposed || dirty.get(key) !== orphaned) continue
       dirty.delete(key)
       try {
-        await write('PATCH', '/' + key, { orphaned })
+        await call(route[':id'].$patch({ ...one(key), json: { orphaned } }))
         const row = rows.find(r => r.id === key)
         if (row) row.orphaned_at = orphaned ? Date.now() : null
       } catch { error = true }
@@ -167,7 +158,8 @@
   })
 
   function highlight() {
-    if (selection) save('POST', '', { kind:'highlight', anchor:selection.anchor })
+    const anchor = selection?.anchor
+    if (anchor) save(() => call(route.$post({ param, json: { kind: 'highlight', anchor } })))
   }
 
   function comment() {
@@ -214,8 +206,9 @@
   <form onsubmit={e => {
     e.preventDefault()
     if (!draft.trim()) return
-    if (pending) save('POST', '', { kind:'comment', anchor:pending.anchor, body:draft })
-    else if (editing) save('PATCH', '/' + editing, { body:draft })
+    const anchor = pending?.anchor, key = editing, body = draft
+    if (anchor) save(() => call(route.$post({ param, json: { kind: 'comment', anchor, body } })))
+    else if (key) save(() => call(route[':id'].$patch({ ...one(key), json: { body } })))
   }}>
     <textarea aria-label="Comment" required maxlength="16000" bind:value={draft} {@attach node => { node.focus() }}></textarea>
     <button disabled={busy || !draft.trim()}>Save</button>
@@ -252,7 +245,7 @@
             {#if !row.guest_name}
               <button onclick={() => { pending = selection = null; editing = row.id; draft = row.body ?? '' }}>Edit</button>
             {/if}
-            <button disabled={busy} onclick={() => save('DELETE', '/' + row.id)}>Delete</button>
+            <button disabled={busy} onclick={() => save(() => call(route[':id'].$delete(one(row.id))))}>Delete</button>
           {/if}
         </article>
       {/if}

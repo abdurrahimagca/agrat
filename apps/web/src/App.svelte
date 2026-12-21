@@ -12,7 +12,7 @@
   import Account from "./lib/Account.svelte"
   import Share from "./lib/Share.svelte"
   import Export from './lib/Export.svelte'
-  import { api, ApiError, type Item, type Space, type User } from './lib/api'
+  import { api, call, ApiError, type Item, type Space, type User } from './lib/api'
   import Discovery from './lib/Discovery.svelte'
   import Empty from './lib/Empty.svelte'
   import { revealMatch } from './lib/match'
@@ -121,7 +121,7 @@
 
   async function load() {
     try {
-      const me = await api.me()
+      const me = await call(api.me.$get())
       user = me.user
       spaces = me.spaces
       if (!spaces.some((s) => s.id === spaceId)) spaceId = spaces[0]?.id ?? null
@@ -146,7 +146,7 @@
   }
 
   async function loadItems(id: string) {
-    const data = await api.items(id)
+    const data = await call(api.spaces[':spaceId'].items.$get({ param: { spaceId: id } }))
     if(spaceId!==id) return
     items = data.items
     selected=items.find(item=>item.id===selected?.id)??null
@@ -173,14 +173,14 @@
     draft = null
     if (!name || !d) return
     if ('space' in d) {
-      const { id } = await api.createSpace(name)
+      const { id } = await call(api.spaces.$post({ json: { name } }))
       await load()
       spaceId = id
       return
     }
     if (!spaceId) return
     const parent = selected?.kind === 'folder' && selected.area === d.area ? selected.id : null
-    const created = await api.createItem({ space_id: spaceId, parent_id: parent, area: d.area, kind: d.kind, name })
+    const created = await call(api.items.$post({ json: { space_id: spaceId, parent_id: parent, area: d.area, kind: d.kind, name } }))
     await loadItems(spaceId)
     if (d.kind === "note") selected = items.find(i => i.id === created.id) ?? null
   }

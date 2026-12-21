@@ -1,5 +1,5 @@
 import type { Env, MiddlewareHandler } from 'hono'
-import type { z } from 'zod'
+import { z } from 'zod'
 
 type Validated<T extends 'json' | 'query', S extends z.ZodType> = {
   in: { [K in T]: z.input<S> }
@@ -29,3 +29,6 @@ export function query<S extends z.ZodType>(schema: S, error = 'invalid_query') {
   }
   return handler
 }
+
+/** `?version=` on reads that can return an older version of an item. */
+export const versioned = z.object({ version: z.string().optional() })

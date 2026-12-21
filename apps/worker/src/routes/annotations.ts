@@ -72,7 +72,8 @@ const update = z
   })
   .refine((v) => Object.keys(v).length > 0)
 
-export type Anchor = z.output<typeof anchor>
+/** Stored anchors. Guest comments on shared links attach to the whole document. */
+export type Anchor = z.output<typeof anchor> | { kind: 'document' }
 
 export const annotations = new Hono<AppContext & { Variables: { itemId: string; version: string | null } }>()
   .use('*', async (c, next) => {

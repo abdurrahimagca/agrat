@@ -1,13 +1,8 @@
 import { citation, type Anchor } from '../../../citations'
-import type { Item } from './api'
+import { api, call } from './api'
 
-export async function source(id: string) {
-  const response = await fetch('/api/items/' + id + '/citations')
-  if (!response.ok) throw new Error('Missing source')
-  return await response.json() as {
-    item: Item & { space_id: string; current_version_id: string | null }
-    backlinks: { id: string; name: string; line: number }[]
-  }
+export function source(id: string) {
+  return call(api.items[':id'].citations.$get({ param: { id } }))
 }
 
 export function localCitation(value: string) {

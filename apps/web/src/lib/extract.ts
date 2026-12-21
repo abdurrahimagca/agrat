@@ -1,8 +1,8 @@
-import { request } from './api'
+import { api, call, contentUrl, type PendingFile } from './api'
 import { Parser } from 'htmlparser2'
 import { unzipSync } from 'fflate'
 
-type Pending = { id: string; format: string; name: string; version: string }
+type Pending = PendingFile
 
 export function markupText(source: string) {
   let text = ''
@@ -66,18 +66,16 @@ async function extract(item: Pending, file: Blob) {
 }
 
 export async function indexPending(signal: AbortSignal) {
-  const { results } = await request<{ results: Pending[] }>('/search/pending', { signal })
+  const { results } = await call(api.search.pending.$get(undefined, { init: { signal } }))
   for (const item of results) {
     if (signal.aborted) return
     try {
-      const res = await fetch('/api/items/' + item.id + '/content?version=' + item.version, { signal })
+      const res = await fetch(contentUrl(item.id, item.version), { signal })
       if (!res.ok) continue
       const sections = await extract(item, await res.blob())
-      await request('/search/' + item.id, {
-        method: 'PUT',
-        body: JSON.stringify({ version: item.version, sections }),
-        signal,
-      })
+      await call(
+        api.search[':item'].$put({ param: { item: item.id }, json: { version: item.version, sections } }, { init: { signal } }),
+      )
     } catch (error) {
       if (!signal.aborted) console.warn('Indexing skipped', item.id, error)
     }

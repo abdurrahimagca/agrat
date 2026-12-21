@@ -1,7 +1,7 @@
 import { Hono, type Context } from 'hono'
 import { z } from 'zod'
 import type { AppContext } from '../env'
-import { json, query } from '../validate'
+import { json, query, versioned } from '../validate'
 import { uuidv7 } from '../id'
 
 type C = Context<AppContext>
@@ -99,12 +99,12 @@ async function start(c: C, fresh?: z.infer<typeof destination>) {
     )
       .bind(id, owner, Date.now())
       .first<Pick<Target, 'name' | 'area' | 'space_id'>>()
-    if (!item) return c.notFound()
+    if (!item) return c.json({ error: 'not_found' }, 404)
     target = { ...item, existing: true, mime }
   } else {
     const { space_id, area, parent_id, name } = fresh
     target = { space_id, area, parent_id, name, mime }
-    if (!(await valid(c, target, id))) return c.notFound()
+    if (!(await valid(c, target, id))) return c.json({ error: 'not_found' }, 404)
   }
   const path = key(owner, id, version)
   const options = { httpMetadata: { contentType: mime } }
@@ -169,22 +169,23 @@ export const files = new Hono<AppContext>()
     if (!Number.isInteger(part) || part < 1 || part > maxParts || !size || size > chunk || !c.req.raw.body)
       return c.json({ error: 'invalid_part' }, 400)
     const s = await session(c)
-    if (!s) return c.notFound()
-    return c.json(await s.upload.uploadPart(part, c.req.raw.body))
+    if (!s) return c.json({ error: 'not_found' }, 404)
+    const { partNumber, etag }: { partNumber: number; etag: string } = await s.upload.uploadPart(part, c.req.raw.body)
+    return c.json({ partNumber, etag })
   })
   .delete('/uploads/:version', async (c) => {
     const s = await session(c, true)
-    if (!s) return c.notFound()
+    if (!s) return c.json({ error: 'not_found' }, 404)
     await s.upload.abort()
     return c.body(null, 204)
   })
   .post('/uploads/:version/complete', json(completed, 'invalid_parts'), async (c) => {
     const parts = c.req.valid('json')
     const s = await session(c, true)
-    if (!s) return c.notFound()
+    if (!s) return c.json({ error: 'not_found' }, 404)
     if (!(await valid(c, s.target, s.id))) {
       await s.upload.abort()
-      return c.notFound()
+      return c.json({ error: 'not_found' }, 404)
     }
     try {
       await s.upload.complete(parts)
@@ -208,7 +209,7 @@ export const files = new Hono<AppContext>()
     }
     return publish(c, s.target, s.id, s.version, size, hash)
   })
-  .get('/items/:id/content', async (c) => {
+  .get('/items/:id/content', query(versioned), async (c) => {
     const file = await c.env.DB.prepare(
       `SELECT i.name,i.mime,v.sha256,v.size,v.r2_key FROM items i
       JOIN item_versions v ON v.item_id=i.id AND v.id=COALESCE(?,i.current_version_id)
@@ -216,7 +217,7 @@ export const files = new Hono<AppContext>()
     )
       .bind(c.req.query('version') ?? null, c.req.param('id'), c.get('user').id, Date.now())
       .first<{ name: string; mime: string | null; sha256: string; size: number; r2_key: string }>()
-    if (!file) return c.notFound()
+    if (!file) return c.json({ error: 'not_found' }, 404)
     const etag = '"' + file.sha256 + '"'
     const headers = new Headers({
       'accept-ranges': 'bytes',
@@ -247,6 +248,6 @@ export const files = new Hono<AppContext>()
     }
     headers.set('content-length', String(range?.length ?? file.size))
     const object = await c.env.FILES.get(file.r2_key, range ? { range } : undefined)
-    if (!object || !('body' in object)) return c.notFound()
+    if (!object || !('body' in object)) return c.json({ error: 'not_found' }, 404)
     return new Response(object.body, { status: range ? 206 : 200, headers })
   })

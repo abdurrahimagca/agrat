@@ -1,14 +1,12 @@
 <script lang="ts">
   import './account.css'
   import Tokens from './Tokens.svelte'
-  import { request, type User } from './api'
+  import { api, call, type ShareRow, type User } from './api'
   let { user }: { user: User } = $props()
   let dialog: HTMLDialogElement
   let screen = $state('Account')
   let theme = $state(localStorage.getItem('agrat.theme') ?? 'auto')
-  let shares = $state<{ id: string; mode: string; slug: string; name: string; expires_at: number | null }[]>(
-    [],
-  )
+  let shares = $state<ShareRow[]>([])
   let error = $state('')
   $effect(() => {
     localStorage.setItem('agrat.theme', theme)
@@ -19,14 +17,14 @@
     screen = 'Shares'
     shares = []
     try {
-      shares = (await request<{ shares: typeof shares }>('/shares')).shares
+      shares = (await call(api.shares.$get())).shares
     } catch {
       error = 'Cannot load shares'
     }
   }
   async function revoke(id: string) {
     try {
-      await request('/shares/' + id, { method: 'DELETE' })
+      await call(api.shares[':id'].$delete({ param: { id } }))
       shares = shares.filter((s) => s.id !== id)
     } catch {
       error = 'Cannot revoke link'

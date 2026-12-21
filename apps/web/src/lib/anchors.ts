@@ -1,19 +1,10 @@
-export type TextAnchor = {
-  kind: 'md' | 'pdf'
-  start: number
-  end: number
-  quote: string
-  prefix: string
-  suffix: string
-  page?: number
-  quads?: number[][]
-}
-type Cell = [number, number]
-export type Anchor = TextAnchor
-  | { kind: 'epub'; cfi: string; quote: string }
-  | { kind: 'csv'; from: Cell; to: Cell }
-  | { kind: 'document' }
-export type SelectionInfo = { anchor: Anchor; rect: DOMRect }
+import type { Anchor } from './api'
+
+export type { Anchor }
+export type TextAnchor = Extract<Anchor, { kind: 'md' | 'pdf' }>
+/** Anchors a selection can produce, i.e. everything the API accepts on create. */
+export type NewAnchor = Exclude<Anchor, { kind: 'document' }>
+export type SelectionInfo = { anchor: NewAnchor; rect: DOMRect }
 
 export function locate(text: string, anchor: TextAnchor) {
   const { quote, prefix, suffix, start, end } = anchor
@@ -68,15 +59,16 @@ export function capture(content: HTMLElement): SelectionInfo | null {
   if (!quote.trim() || quote.length > 16000) return null
   const end = start + quote.length
   const text = root.textContent ?? ''
-  const anchor: TextAnchor = { kind, start, end, quote,
+  const fields = { start, end, quote,
     prefix: text.slice(Math.max(0, start - 48), start), suffix: text.slice(end, end + 48) }
   const rects = [...range.getClientRects()].filter(r => r.width && r.height)
   if (!rects.length) return null
+  let anchor: TextAnchor = { kind: 'md', ...fields }
   if (kind === 'pdf') {
     const box = root.getBoundingClientRect()
-    anchor.page = Number(root.dataset.page)
-    anchor.quads = rects.map(r => [unit((r.left - box.left) / box.width),
-      unit((r.top - box.top) / box.height), unit(r.width / box.width), unit(r.height / box.height)])
+    anchor = { kind, ...fields, page: Number(root.dataset.page),
+      quads: rects.map(r => [unit((r.left - box.left) / box.width),
+        unit((r.top - box.top) / box.height), unit(r.width / box.width), unit(r.height / box.height)]) }
   }
   return { anchor, rect: rects[0] }
 }

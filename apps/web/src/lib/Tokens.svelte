@@ -1,37 +1,44 @@
 <script lang="ts">
   import { onMount } from 'svelte'
-  let tokens = $state<{ id: string; name: string }[]>([])
+  import { api, call, type Token } from './api'
+  let tokens = $state<Pick<Token, 'id' | 'name'>[]>([])
   let name = $state('')
   let secret = $state('')
   let error = $state('')
   let busy = $state(false)
 
-  async function update(method = 'GET', path = '') {
+  // The server only accepts JSON writes here, so a cross-site form post can't mint a token.
+  const json = { headers: { 'content-type': 'application/json' } }
+
+  async function run(work: () => Promise<void>) {
     busy = true
     error = secret = ''
     try {
-      const response = await fetch('/api/tokens' + path, {
-        method,
-        headers: { 'content-type': 'application/json' },
-        body: method === 'POST' ? JSON.stringify({ name }) : undefined,
-      })
-      if (!response.ok) throw Error()
-      const data = await response.json()
-      if (method === 'GET') tokens = data.tokens
-      if (method === 'POST') {
-        tokens = [{ id: data.id, name }, ...tokens]
-        name = ''
-        secret = data.token
-      }
-      if (method === 'DELETE') tokens = tokens.filter((t) => '/' + t.id !== path)
+      await work()
     } catch {
       error = 'Token request failed'
     } finally {
       busy = false
     }
   }
+  const list = () =>
+    run(async () => {
+      tokens = (await call(api.tokens.$get())).tokens
+    })
+  const create = () =>
+    run(async () => {
+      const data = await call(api.tokens.$post({ json: { name } }))
+      tokens = [{ id: data.id, name }, ...tokens]
+      name = ''
+      secret = data.token
+    })
+  const revoke = (id: string) =>
+    run(async () => {
+      await call(api.tokens[':id'].$delete({ param: { id } }, json))
+      tokens = tokens.filter((t) => t.id !== id)
+    })
   onMount(() => {
-    void update()
+    void list()
   })
 </script>
 
@@ -40,7 +47,7 @@
   <form
     onsubmit={(e) => {
       e.preventDefault()
-      update('POST')
+      create()
     }}
   >
     <input
@@ -59,7 +66,7 @@
   {/if}
   {#each tokens as token (token.id)}
     <div>
-      {token.name}<button disabled={busy} onclick={() => update('DELETE', '/' + token.id)}>Revoke</button>
+      {token.name}<button disabled={busy} onclick={() => revoke(token.id)}>Revoke</button>
     </div>
   {/each}
   {#if error}<p role="alert">{error}</p>{/if}

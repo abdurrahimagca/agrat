@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { request, type Item } from './api'
+  import { api, call, type Item } from './api'
   let { item }: { item: Item } = $props()
   let dialog: HTMLDialogElement
   let password = $state('')
@@ -14,17 +14,18 @@
     busy = true
     error = ''
     try {
-      const result = await request<{ slug: string }>('/shares', {
-        method: 'POST',
-        body: JSON.stringify({
-          item: item.id,
-          password,
-          annotations,
-          download,
-          comments,
-          expires: expires ? Date.parse(expires) : null,
+      const result = await call(
+        api.shares.$post({
+          json: {
+            item: item.id,
+            password,
+            annotations,
+            download,
+            comments,
+            expires: expires ? Date.parse(expires) : null,
+          },
         }),
-      })
+      )
       url = location.origin + '/share/' + result.slug
     } catch {
       error = 'Cannot create link'

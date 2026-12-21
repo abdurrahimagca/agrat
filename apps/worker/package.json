@@ -14,8 +14,8 @@
     "migrate:local": "wrangler d1 migrations apply agrat --local",
     "migrate:remote": "wrangler d1 migrations apply agrat --remote",
     "types": "wrangler types",
-    "check": "wrangler types >/dev/null && tsc --noEmit",
-    "api-types": "wrangler types >/dev/null && tsc -p tsconfig.api.json"
+    "check": "WRANGLER_HIDE_BANNER=true wrangler types >/dev/null && tsc --noEmit && tsc -p tsconfig.api.json",
+    "api-types": "WRANGLER_HIDE_BANNER=true wrangler types >/dev/null && tsc -p tsconfig.api.json"
   },
   "dependencies": {
     "hono": "^5.0.3",

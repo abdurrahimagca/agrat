@@ -4,7 +4,7 @@ import { bodyLimit } from 'hono/body-limit'
 import { z } from 'zod'
 import type { AppContext } from '../env'
 import { uuidv7 } from '../id'
-import { json } from '../validate'
+import { json, query, versioned } from '../validate'
 
 const owned = `user_id = ? AND kind = 'note' AND deleted_at IS NULL
   AND (expires_at IS NULL OR expires_at > ?)`
@@ -12,7 +12,7 @@ const owned = `user_id = ? AND kind = 'note' AND deleted_at IS NULL
 const draft = z.object({ text: z.string(), version_id: z.string().nullable() })
 
 export const notes = new Hono<AppContext>()
-  .get('/items/:id/note', async (c) => {
+  .get('/items/:id/note', query(versioned), async (c) => {
     const version = c.req.query('version')
     const note = await c.env.DB.prepare(
       `SELECT i.current_version_id, v.id AS version_id, v.r2_key FROM

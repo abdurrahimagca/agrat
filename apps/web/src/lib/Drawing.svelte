@@ -1,12 +1,14 @@
 <script lang="ts">
   import { onMount, untrack, type Snippet } from 'svelte'
   import { draw, sample, touches, type Mark, type Box, type Stroke } from './ink'
+  import { api, call } from './api'
 
   let { itemId, children }: { itemId: string; children?: Snippet } = $props()
   const id = untrack(() => itemId)
   const key = 'agrat.mode.' + id
   const modes = ['Original', 'Annotated', 'Canvas']
-  const endpoint = '/api/items/' + encodeURIComponent(id) + '/annotations'
+  const route = api.items[':itemId'].annotations
+  const param = { itemId: id }
   const saved = localStorage.getItem(key)
   let mode = $state(saved && modes.includes(saved) ? saved : 'Annotated')
   const actions = ['Pen', 'Erase'] as const
@@ -24,12 +26,10 @@
   async function load() {
     busy = true
     try {
-      const response = await fetch(endpoint)
-      if (!response.ok) throw new Error()
-      const data = await response.json()
+      const data = await call(route.$get({ param }))
       const list: Mark[] = []
       for (const row of data.annotations) {
-        if (row.kind !== 'ink' || row.orphaned_at) continue
+        if (row.kind !== 'ink' || row.orphaned_at || row.anchor.kind !== 'page' || !row.body) continue
         list.push({ id: row.id, page: row.anchor.page, stroke: JSON.parse(row.body) })
       }
       marks = list
@@ -48,17 +48,12 @@
     busy = true
     try {
       if (action === 'add') {
-        const res = await fetch(endpoint, {
-          method: 'POST', headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ kind: 'ink', anchor: { kind: 'page', page: mark.page },
-            body: JSON.stringify(mark.stroke) }),
-        })
-        if (!res.ok) throw new Error()
-        mark.id = (await res.json()).id
+        const json = { kind: 'ink' as const, anchor: { kind: 'page' as const, page: mark.page },
+          body: JSON.stringify(mark.stroke) }
+        mark.id = (await call(route.$post({ param, json }))).id
         marks.push(mark)
       } else {
-        const res = await fetch(endpoint + '/' + mark.id, { method: 'DELETE' })
-        if (!res.ok) throw new Error()
+        await call(route[':id'].$delete({ param: { ...param, id: mark.id } }))
         marks = marks.filter(m => m.id !== mark.id)
       }
       if (undo) history.pop()

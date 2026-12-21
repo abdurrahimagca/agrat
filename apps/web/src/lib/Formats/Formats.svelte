@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte'
-  import type { Item } from '../api'
+  import { contentUrl, type Item } from '../api'
   import { formatOf, parseCSV, rowWindow, sheet } from './documents'
 
   let { item, src, ontext }: { item: Item; src?: string; ontext?: (text: string) => void } = $props()
@@ -21,7 +21,7 @@
     const { signal } = controller
     async function load() {
       if (!['html', 'docx', 'csv', 'image'].includes(format ?? '')) return
-      const response = await fetch(src ?? '/api/items/' + encodeURIComponent(item.id) + '/content', { signal })
+      const response = await fetch(src ?? contentUrl(item.id), { signal })
       if (!response.ok) throw new Error(response.statusText)
       let text: string
       if (format === 'image') {

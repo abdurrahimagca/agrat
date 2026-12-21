@@ -24,7 +24,9 @@
   <aside aria-label="Cited by">
     <h3>Cited by</h3>
     {#each data.backlinks as link}
-      <a href={cite(link.id, null, { kind: 'md', line: link.line })}>{link.name}, line {link.line}</a>
+      <a href={cite(link.id, null, { kind: 'md', line: link.line ?? undefined })}>
+        {link.name}{#if link.line != null}, line {link.line}{/if}
+      </a>
     {/each}
   </aside>
 {/if}

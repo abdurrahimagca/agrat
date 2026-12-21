@@ -19,7 +19,9 @@
     "vite": "^8.4.3"
   },
   "dependencies": {
+    "@agrat/tokens": "workspace:*",
+    "@agrat/worker": "workspace:*",
     "@fontsource-variable/geist": "^5.3.1",
-    "@agrat/tokens": "workspace:*"
+    "hono": "^5.0.3"
   }
 }

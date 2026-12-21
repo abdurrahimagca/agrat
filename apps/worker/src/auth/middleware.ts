@@ -1,6 +1,7 @@
 import type { MiddlewareHandler } from 'hono'
 import type { AppContext } from '../env'
-import { findOrCreateUser } from '../db/users'
+import { database } from '../db'
+import { findOrCreateUser, type Identity } from '../domain/users'
 import { accessConfig, verifyAccessJwt } from './access'
 
 const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1'])
@@ -8,7 +9,7 @@ const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1'])
 /** Resolves the signed-in user or answers 401. Every /api route goes through this. */
 export const requireUser: MiddlewareHandler<AppContext> = async (c, next) => {
   const env = c.env
-  let ident: { provider: string; subject: string; email: string; emailVerified: boolean }
+  let ident: Identity
 
   const isLocalDev =
     env.ENVIRONMENT === 'development' && !!env.DEV_USER_EMAIL && LOCAL_HOSTS.has(new URL(c.req.url).hostname)
@@ -31,6 +32,8 @@ export const requireUser: MiddlewareHandler<AppContext> = async (c, next) => {
     ident = { provider: 'cf_access', subject: access.subject, email: access.email, emailVerified: true }
   }
 
-  c.set('user', await findOrCreateUser(env.DB, ident))
+  const db = database(env.DB)
+  c.set('db', db)
+  c.set('user', await findOrCreateUser(db, ident))
   await next()
 }

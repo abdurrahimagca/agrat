@@ -79,7 +79,7 @@ This is the hardest technical problem and the product's main advantage.
 
 ## Open questions
 
-- [x] **Platform:** web on a Cloudflare Worker, Tauri apps for Linux, macOS and Android, a CLI and an MCP server. See [ARCHITECTURE.md](ARCHITECTURE.md)
+- [x] **Platform:** web on a Cloudflare Worker, native apps, a CLI and an MCP server. See [ARCHITECTURE.md](ARCHITECTURE.md)
 - [x] **Storage:** originals in R2, everything else in D1. Google Drive may come later as an adapter
 - [x] **Sync:** the server is the source of truth, and clients keep a cache
 - [ ] **Link format:** the in-app link format, and how links look outside the app

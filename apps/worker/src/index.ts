@@ -1,16 +1,29 @@
 import { Hono } from 'hono'
+import type { z } from 'zod'
+import type * as schema from './schemas'
 import type { AppContext } from './env'
 import { requireUser } from './auth/middleware'
-import { api } from './routes/api'
+import { onError } from './http'
+import { openapi } from './openapi'
+import { account } from './routes/account'
+import { spaces } from './routes/spaces'
+import { items } from './routes/items'
 
-const app = new Hono<AppContext>()
+/** Every /api route. The typed web client and the OpenAPI spec are both built from this. */
+export const api = new Hono<AppContext>().route('/', account).route('/', spaces).route('/', items)
+export type AppType = typeof routes
 
-app.use('/api/*', requireUser)
-app.route('/api', api)
+const routes = new Hono<AppContext>()
+  .use('/api/*', requireUser)
+  .get('/api/openapi.json', async (c) => c.json(await openapi(api)))
+  .route('/api', api)
+
+const app = new Hono<AppContext>().route('/', routes)
 app.notFound((c) => c.json({ error: 'not_found' }, 404))
-app.onError((err, c) => {
-  console.error(err)
-  return c.json({ error: 'internal' }, 500)
-})
+app.onError(onError)
 
 export default app
+
+export type User = z.output<typeof schema.User>
+export type Space = z.output<typeof schema.Space>
+export type Item = z.output<typeof schema.Item>

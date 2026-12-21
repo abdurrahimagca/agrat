@@ -1,3 +1,7 @@
+import type { z } from 'zod'
+import type { Database } from './db'
+import type { User as UserSchema } from './schemas'
+
 export type Env = {
   DB: D1Database
   FILES: R2Bucket
@@ -9,12 +13,6 @@ export type Env = {
   DEV_USER_EMAIL?: string
 }
 
-export type User = {
-  id: string
-  email: string
-  name: string | null
-  bytes_used: number
-  created_at: number
-}
+export type User = z.output<typeof UserSchema>
 
-export type AppContext = { Bindings: Env; Variables: { user: User } }
+export type AppContext = { Bindings: Env; Variables: { user: User; db: Database } }

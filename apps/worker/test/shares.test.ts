@@ -5,7 +5,7 @@ import { sign } from '../src/auth/share'
 
 async function setup() {
   const db = new Database(':memory:')
-  for (const file of ['0001_init', '0018_share_limits']) {
+  for (const file of ['0001_init', '0002_features']) {
     db.exec(await Bun.file(new URL('../migrations/' + file + '.sql', import.meta.url)).text())
   }
   const DB = {

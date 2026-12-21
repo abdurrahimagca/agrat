@@ -1,6 +1,6 @@
 # Library
 
-Apply migration 0015 with the usual D1 migration command. Cmd/Ctrl+K searches
+Apply migration 0002 with the usual D1 migration command. Cmd/Ctrl+K searches
 names, comments and the FTS5 index. Opening search also requests up to 50
 pending files, newest first, and indexes them sequentially in the browser
 using the authenticated content route. Files above 32 MiB, archives with more

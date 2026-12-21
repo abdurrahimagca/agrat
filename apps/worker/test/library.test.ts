@@ -6,7 +6,7 @@ import { library } from '../src/routes/library'
 
 function fixture() {
   const db = new Database(':memory:')
-  for (const migration of ['0001_init', '0015_search']) {
+  for (const migration of ['0001_init', '0002_features']) {
     db.run('PRAGMA foreign_keys=ON')
     db.exec(require('node:fs').readFileSync(import.meta.dir + '/../migrations/' + migration + '.sql', 'utf8'))
   }

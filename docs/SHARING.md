@@ -1,6 +1,6 @@
 # Document sharing
 
-Run the D1 migration 0018_share_limits before serving links. Configure a Cloudflare Access bypass specifically for /share/* and keep /api/* protected. Set SHARE_SECRET to a random 32-byte secret with Wrangler. Rotating it invalidates password and guest cookies. Guest comments also require TURNSTILE_SITE_KEY and TURNSTILE_SECRET for this hostname. Store secrets in Worker secrets or local .dev.vars.
+Run the D1 migration 0002_features before serving links. Configure a Cloudflare Access bypass specifically for /share/* and keep /api/* protected. Set SHARE_SECRET to a random 32-byte secret with Wrangler. Rotating it invalidates password and guest cookies. Guest comments also require TURNSTILE_SITE_KEY and TURNSTILE_SECRET for this hostname. Store secrets in Worker secrets or local .dev.vars.
 
 Select a file or note and choose Share. Public links work without cookies. Password links require the signed cookie, scoped to that link for 24 hours. The link follows the document's current version. Turning off downloads hides the explicit download option. As with any in-browser viewer, someone who can read the document can retain the bytes used by the viewer. Use Account → Shares to revoke a link.
 

@@ -58,7 +58,7 @@ Across features:
 
 - **Queries** use Drizzle, with no SQL strings. Raw SQL is only for what Drizzle can't express, such as FTS5 search. `test/schema.test.ts` fails if `db/schema.ts` and the migrations disagree.
 - **Errors:** services throw `Failure(status, code)`. Every error is `{ "error": code }`, and invalid input answers 400 with `issues` naming each failing field.
-- **Web client:** `apps/web/src/lib/api.ts` uses Hono's `hc` with the exported `AppType`, so paths, inputs and responses are checked by the compiler. `call()` returns the JSON or throws `ApiError`.
+- **Web client:** `apps/web/lib/api.ts` uses Hono's `hc` with the exported `AppType`, so paths, inputs and responses are checked by the compiler. `call()` returns the JSON or throws `ApiError`.
 - **Native clients:** `apps/worker/openapi.json` is generated with `bun run openapi` (in `apps/worker`) and committed. `test/openapi.test.ts` fails when it's stale. The live copy is at `/api/openapi.json`.
 
 To add a feature: make a folder with `schemas.ts`, `service.ts`, `routes.ts` and a test, mount its routes in `index.ts`, then run `bun run openapi` and commit the result.

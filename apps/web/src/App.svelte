@@ -7,6 +7,7 @@
   import { locate, source } from './lib/citations'
   import { tick, onDestroy } from 'svelte'
   import Note from './lib/Note.svelte'
+  import Annotations from './lib/Annotations.svelte'
   import { api, ApiError, type Item, type Space, type User } from './lib/api'
   import Tree from './lib/Tree.svelte'
 
@@ -223,6 +224,7 @@
         <blockquote><mark>{target.anchor.quote}</mark></blockquote>
       {/if}
       {#if selected && selected.kind !== 'folder'}
+        {#key selected.id}<Annotations itemId={selected.id} />{/key}
         {#key selected.id}<Backlinks id={selected.id} />{/key}
       {/if}
     </main>

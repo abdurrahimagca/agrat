@@ -11,6 +11,7 @@
   import Drawing from './lib/Drawing.svelte'
   import Account from "./lib/Account.svelte"
   import Share from "./lib/Share.svelte"
+  import Export from './lib/Export.svelte'
   import { api, ApiError, type Item, type Space, type User } from './lib/api'
   import Discovery from './lib/Discovery.svelte'
   import Empty from './lib/Empty.svelte'
@@ -235,7 +236,7 @@
     <main class="main" {@attach dropzone}>
       {#if uploadError}<p role="alert">{uploadError}</p>{/if}
       <h2>{selected?.name ?? space?.name ?? ''}</h2>
-      {#if selected && selected.kind !== "folder"}{#key selected.id}<Share item={selected}/>{/key}{/if}
+      {#if selected && selected.kind !== "folder"}{#key selected.id}<Share item={selected}/><Export item={selected} />{/key}{/if}
       {#if selected?.kind === 'file'}
         {#key selected.id}
           {#if ['html', 'docx', 'csv', 'image'].includes(formatOf(selected) ?? '')}

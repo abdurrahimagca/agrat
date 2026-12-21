@@ -9,6 +9,8 @@
   import Note from './lib/Note.svelte'
   import Annotations from './lib/Annotations.svelte'
   import Drawing from './lib/Drawing.svelte'
+  import Tokens from "./lib/Tokens.svelte"
+  let settings = $state(false)
   import { api, ApiError, type Item, type Space, type User } from './lib/api'
   import Discovery from './lib/Discovery.svelte'
   import Empty from './lib/Empty.svelte'
@@ -227,35 +229,41 @@
           <Tree items={section.list} selectedId={selected?.id ?? null} onselect={(i) => { browse(); open(i.id, spaceId!) }} />
         </section>
       {/each}
+      <button class="btn" aria-pressed={settings} onclick={()=>settings=!settings}>Settings</button>
     </aside>
 
     <main class="main" {@attach dropzone}>
       {#if uploadError}<p role="alert">{uploadError}</p>{/if}
-      <h2>{selected?.name ?? space?.name ?? ''}</h2>
-      {#if selected?.kind === 'file'}
-        {#key selected.id}
-          {#if ['html', 'docx', 'csv', 'image'].includes(formatOf(selected) ?? '')}
-            <Formats item={selected} />
-          {:else}
-            <Readers item={selected} />
-          {/if}
-        {/key}
-      {:else if selected?.kind === 'note'}
-        {#key selected.id + target?.version}
-          <Note id={selected.id} version={target?.version === 'current' ? undefined : target?.version} />
-        {/key}
+      {#if settings}
+        <h2>Settings</h2>
+        <Tokens />
+      {:else}
+        <h2>{selected?.name ?? space?.name ?? ''}</h2>
+        {#if selected?.kind === 'file'}
+          {#key selected.id}
+            {#if ['html', 'docx', 'csv', 'image'].includes(formatOf(selected) ?? '')}
+              <Formats item={selected} />
+            {:else}
+              <Readers item={selected} />
+            {/if}
+          {/key}
+        {:else if selected?.kind === 'note'}
+          {#key selected.id + target?.version}
+            <Note id={selected.id} version={target?.version === 'current' ? undefined : target?.version} />
+          {/key}
+        {/if}
+        {#if unavailable}<p role="alert">Source unavailable</p>{/if}
+        {#if target && selected?.kind === 'file' && target.anchor.quote}
+          <blockquote><mark>{target.anchor.quote}</mark></blockquote>
+        {/if}
+        {#if selected && selected.kind !== 'folder'}
+          {#key selected.id}<Annotations itemId={selected.id} />{/key}
+          {#key selected.id}<Drawing itemId={selected.id} />{/key}
+          {#key selected.id}<Backlinks id={selected.id} />{/key}
+        {/if}
+        {#if hit}<p data-excerpt>{hit.snippet}</p>{/if}
+        {#if !items.length}<Empty label="Empty space"/>{/if}
       {/if}
-      {#if unavailable}<p role="alert">Source unavailable</p>{/if}
-      {#if target && selected?.kind === 'file' && target.anchor.quote}
-        <blockquote><mark>{target.anchor.quote}</mark></blockquote>
-      {/if}
-      {#if selected && selected.kind !== 'folder'}
-        {#key selected.id}<Annotations itemId={selected.id} />{/key}
-        {#key selected.id}<Drawing itemId={selected.id} />{/key}
-        {#key selected.id}<Backlinks id={selected.id} />{/key}
-      {/if}
-      {#if hit}<p data-excerpt>{hit.snippet}</p>{/if}
-      {#if !items.length}<Empty label="Empty space"/>{/if}
     </main>
   </div>
 {:else if status === 'signed-out'}

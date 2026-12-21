@@ -94,3 +94,12 @@ api.post('/items', async (c) => {
   return c.json({ id }, 201)
 })
 api.route('/', library)
+
+api.get('/items/:id/text', async c => {
+  const item = await c.env.DB.prepare(`SELECT id FROM items WHERE id=? AND user_id=? AND deleted_at IS NULL
+    AND (expires_at IS NULL OR expires_at>?)`).bind(c.req.param('id'),c.get('user').id,Date.now()).first()
+  if (!item) return c.json({error:'not_found'},404)
+  const {results} = await c.env.DB.prepare('SELECT text FROM item_text WHERE item_id=? AND user_id=? ORDER BY rowid')
+    .bind(item.id,c.get('user').id).all<{text:string}>()
+  return c.json({text:results.map(r=>r.text).join('\n')})
+})

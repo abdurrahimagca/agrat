@@ -6,14 +6,14 @@ _Draft v0, 2026-12-20._
 
 | Area | Decision |
 |---|---|
-| Language | TypeScript everywhere |
-| UI | Svelte 5, shared by every client |
-| Backend | One Cloudflare Worker (Hono) on a personal account |
+| Language | TypeScript for the web app, Worker and CLI |
+| UI | Svelte 5 for the web app |
+| Backend | One Cloudflare Worker (Hono) on a personal account. See [API](#api) |
 | Auth | Cloudflare Access in front of the app. The Worker trusts only verified Access JWTs |
 | Users | Multi-user from day one. Each person has a private library |
 | File storage | R2. A `Storage` interface leaves room for a Google Drive adapter later |
 | Data | D1 (SQLite): file tree, annotations, anchors, links, shares, full-text search (FTS5) |
-| Native | Tauri 2 builds a Linux AppImage, a macOS app and an Android APK |
+| Native | Real native apps, not a web wrapper. Their clients are generated from `apps/worker/openapi.json` |
 | CLI | `agrat`, a single binary compiled with Bun |
 | MCP | `agrat mcp`, a stdio server inside the CLI |
 | Sharing | `/share/<slug>` links on the same domain, public or password-protected. Visitors can read and, if the owner allows it, comment |
@@ -26,12 +26,44 @@ _Draft v0, 2026-12-20._
 apps/
   worker/   Hono API, D1 migrations, R2, serves the web build as static assets
   web/      Svelte app
-  native/   Tauri 2 shell around apps/web
-  cli/      agrat CLI and MCP server
 packages/
-  core/     shared types, anchor model, API client
   tokens/   design tokens (from docs/design/tokens.css)
 ```
+
+## API
+
+The Worker is grouped by feature. Each feature folder holds everything for it:
+
+```
+apps/worker/
+  migrations/  SQL for D1, generated from db/schema.ts
+  index.ts     mounts each feature's routes under /api and exports AppType
+  db/          schema.ts: every table, written once
+  lib/         shared pieces: http.ts (input, doc, Failure), schemas.ts, openapi.ts, id.ts
+  auth/        Access JWT check, the requireUser middleware, first sign-in
+  account/     GET /me
+  spaces/      spaces
+  items/       the file tree
+  test/        cross-cutting tests: schema drift, OpenAPI, the test client
+```
+
+A feature folder has the same four files:
+
+- **`schemas.ts`:** zod schemas for its inputs and responses, derived from the tables with drizzle-zod (`createSelectSchema(items).pick(...)`). They validate requests, type what the service returns, and generate the OpenAPI document.
+- **`service.ts`:** what the feature does, as named functions that take the database and return schema types. Features call each other's services, never each other's routes.
+- **`routes.ts`:** a Hono app of thin handlers. Each one has `doc()` for OpenAPI, `input()` for validation, one service call, and `c.json()`.
+- **`<feature>.test.ts`:** runs inside workerd with local D1 (`@cloudflare/vitest-plugin`) and calls the API through the same typed client as the web app.
+
+Across features:
+
+- **Tables are written once,** in `db/schema.ts`. Change it, run `bun run db:generate --name <change>` in `apps/worker`, and commit the SQL file it writes to `migrations/`. Wrangler applies it on deploy like any other migration. `bun run check` fails if the schema has changes without a migration.
+- **Baseline:** `0001_init.sql` predates Drizzle and is recorded as already applied in `migrations/meta/`, so only changes after it get generated. It also holds the FTS5 search table, which Drizzle can't describe. Its UNIQUE constraints are inline while Drizzle names them as indexes, so a future migration that drops one of those would need a hand edit.
+- **Queries** use Drizzle, with no SQL strings. Raw SQL is only for what Drizzle can't express, such as FTS5 search.
+- **Errors:** services throw `Failure(status, code)`. Every error is `{ "error": code }`, and invalid input answers 400 with `issues` naming each failing field.
+- **Web client:** `apps/web/lib/api.ts` uses Hono's `hc` with the exported `AppType`, so paths, inputs and responses are checked by the compiler. `call()` returns the JSON or throws `ApiError`.
+- **Native clients:** `apps/worker/openapi.json` is generated with `bun run openapi` (in `apps/worker`) and committed. `test/openapi.test.ts` fails when it's stale. The live copy is at `/api/openapi.json`.
+
+To add a feature: make a folder with `schemas.ts`, `service.ts`, `routes.ts` and a test, mount its routes in `index.ts`, then run `bun run openapi` and commit the result.
 
 ## Auth
 
@@ -48,7 +80,7 @@ anyone ──► /share/* (Access bypass) ──► Worker checks the share's ow
 
 ## Data model
 
-The schema lives in [`apps/worker/migrations/0001_init.sql`](../apps/worker/migrations/0001_init.sql).
+The schema lives in [`apps/worker/db/schema.ts`](../apps/worker/db/schema.ts). Migrations in [`apps/worker/migrations/`](../apps/worker/migrations/) are generated from it.
 
 - **Users vs identities:** `users` holds the person and `identities` holds their login methods (`cf_access` today, `google`/`github`/`email` later). Moving from Access to public accounts adds identity rows, and data stays on the same user id.
 - **Account linking:** a new login only links to an existing user through a *verified* email.
@@ -84,7 +116,6 @@ PDF and EPUB rendering are the core of the app. Rules for both:
 - **Cache.** Recently rendered pages are kept as `ImageBitmap`s in a small LRU cache. Native apps keep downloaded files on disk, keyed by `sha256`, so reopening a file costs no network.
 - **EPUB:** foliate-js, which loads one section at a time and paginates with CSS columns. The highlight follows the text when the font size changes.
 - **Budgets** (checked on a mid-range Android phone): first page under 1s on a warm cache, scrolling at 60fps, and memory under 300MB for a 500-page PDF.
-- **Escape hatch:** if pdf.js in the Android WebView misses the budgets, a Tauri plugin can render with native PDFium and pass bitmaps to the same UI.
 
 ## Open
 

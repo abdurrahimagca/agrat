@@ -21,7 +21,7 @@ cp apps/worker/.dev.vars.example apps/worker/.dev.vars
 bun run --filter @agrat/worker migrate:local
 bun run --filter @agrat/web build
 bun run dev
-bun test
+bun run test
 ```
 
 - **`.dev.vars`:** signs you in locally as `DEV_USER_EMAIL`.

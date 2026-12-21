@@ -7,7 +7,7 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
-    "check": "svelte-check --tsconfig ./tsconfig.app.json && tsc -p tsconfig.node.json"
+    "check": "bun run --cwd ../worker api-types && svelte-check --tsconfig ./tsconfig.app.json && tsc -p tsconfig.node.json"
   },
   "devDependencies": {
     "@sveltejs/vite-plugin-svelte": "^7.3.3",
@@ -19,7 +19,9 @@
     "vite": "^8.4.3"
   },
   "dependencies": {
+    "@agrat/tokens": "workspace:*",
+    "@agrat/worker": "workspace:*",
     "@fontsource-variable/geist": "^5.3.1",
-    "@agrat/tokens": "workspace:*"
+    "hono": "^5.0.3"
   }
 }

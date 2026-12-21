@@ -4,11 +4,13 @@
     "module": "es2022",
     "moduleResolution": "bundler",
     "lib": ["es2022"],
-    "types": ["./worker-configuration.d.ts", "bun"],
+    "types": ["./worker-configuration.d.ts", "bun", "@cloudflare/vitest-plugin/types"],
+    "resolveJsonModule": true,
     "strict": true,
     "noEmit": true,
     "skipLibCheck": true,
     "isolatedModules": true
   },
-  "include": ["src", "test"]
+  "include": ["**/*.ts"],
+  "exclude": ["node_modules", "dist"]
 }

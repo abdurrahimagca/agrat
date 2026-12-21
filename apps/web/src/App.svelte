@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Readers from './lib/Readers/Readers.svelte'
   import { api, ApiError, type Item, type Space, type User } from './lib/api'
   import Tree from './lib/Tree.svelte'
 
@@ -144,6 +145,11 @@
     <main class="main" {@attach dropzone}>
       {#if uploadError}<p role="alert">{uploadError}</p>{/if}
       <h2>{selected?.name ?? space?.name ?? ''}</h2>
+      {#if selected?.kind === 'file'}
+        {#key selected.id}
+          <Readers item={selected} />
+        {/key}
+      {/if}
     </main>
   </div>
 {:else if status === 'signed-out'}
@@ -188,6 +194,10 @@
     font: var(--weight-semibold) var(--text-lead) / var(--leading-snug) var(--font);
   }
   .main {
+    display: flex;
+    flex-direction: column;
+    gap: var(--s-4);
+    min-width: 0;
     padding: var(--s-6);
     background: var(--sheet);
     overflow-y: auto;

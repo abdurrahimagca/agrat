@@ -1,8 +1,13 @@
+import { viteStaticCopy } from 'vite-plugin-static-copy'
 import { svelte } from '@sveltejs/vite-plugin-svelte'
 import { defineConfig } from 'vite'
 
 export default defineConfig({
-  plugins: [svelte()],
+  plugins: [svelte(), viteStaticCopy({
+    targets: ['cmaps', 'standard_fonts', 'wasm', 'iccs'].map(name => ({
+      src: 'node_modules/pdfjs-dist/' + name, dest: 'pdfjs/' + name, rename: { stripBase: true },
+    })),
+  })],
   server: {
     port: 5173,
     proxy: { '/api': 'http://localhost:8787', '/share': 'http://localhost:8787' },

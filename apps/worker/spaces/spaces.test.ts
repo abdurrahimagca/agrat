@@ -20,3 +20,11 @@ test('invalid input answers 400 with the failing fields', async () => {
   expect(body.error).toBe('invalid_body')
   expect(body.issues.map((i) => i.path)).toEqual(['name'])
 })
+
+test('a body that is not JSON answers 400, not 500', async () => {
+  for (const body of ['{oops', '']) {
+    const res = await alice.spaces.$post({ json: { name: 'x' } }, { init: { body } })
+    expect(res.status).toBe(400)
+    expect(await res.json()).toEqual({ error: 'invalid_body' })
+  }
+})

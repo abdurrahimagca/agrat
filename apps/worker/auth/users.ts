@@ -29,18 +29,22 @@ export async function findOrCreateUser(db: Database, ident: Identity): Promise<U
     return user
   }
 
-  const existing = await db.select({ id: users.id }).from(users).where(eq(users.email, ident.email)).get()
+  const active = and(eq(users.email, ident.email), isNull(users.deleted_at))
+  const existing = await db.select({ id: users.id }).from(users).where(active).get()
   if (existing && !ident.emailVerified) throw new Failure(409, 'email_in_use')
 
-  // Concurrent first requests may race. Each insert is a no-op if another request got there first.
-  const userId = existing?.id ?? uuidv7(now)
+  // Concurrent first requests may race. Each statement is a no-op if another request got there first,
+  // and the batch runs as one transaction, so the user never exists without their identity and space.
   await db.batch([
-    db.insert(users).values({ id: userId, email: ident.email, created_at: now }).onConflictDoNothing(),
+    db
+      .insert(users)
+      .values({ id: uuidv7(now), email: ident.email, created_at: now })
+      .onConflictDoNothing(),
     db
       .insert(identities)
       .values({
         id: uuidv7(now),
-        user_id: sql`(SELECT ${users.id} FROM ${users} WHERE ${users.email} = ${ident.email})`,
+        user_id: sql`(${db.select({ id: users.id }).from(users).where(active)})`,
         provider: ident.provider,
         subject: ident.subject,
         email: ident.email,
@@ -49,26 +53,28 @@ export async function findOrCreateUser(db: Database, ident: Identity): Promise<U
         last_used_at: now,
       })
       .onConflictDoNothing(),
+    db.insert(spaces).select(
+      db
+        .select({
+          id: sql`${uuidv7(now)}`.as('id'),
+          user_id: users.id,
+          name: sql`'Personal'`.as('name'),
+          position: sql`0`.as('position'),
+          created_at: sql`${now}`.as('created_at'),
+        })
+        .from(users)
+        .where(and(active, notExists(db.select().from(spaces).where(eq(spaces.user_id, users.id))))),
+    ),
   ])
+
   const user = await db
     .select(userColumns)
     .from(identities)
     .innerJoin(users, eq(users.id, identities.user_id))
-    .where(and(eq(identities.provider, ident.provider), eq(identities.subject, ident.subject)))
+    .where(
+      and(eq(identities.provider, ident.provider), eq(identities.subject, ident.subject), isNull(users.deleted_at)),
+    )
     .get()
   if (!user) throw new Error('user provisioning failed')
-
-  await db.insert(spaces).select(
-    db
-      .select({
-        id: sql`${uuidv7(now)}`.as('id'),
-        user_id: users.id,
-        name: sql`'Personal'`.as('name'),
-        position: sql`0`.as('position'),
-        created_at: sql`${now}`.as('created_at'),
-      })
-      .from(users)
-      .where(and(eq(users.id, user.id), notExists(db.select().from(spaces).where(eq(spaces.user_id, user.id))))),
-  )
   return user
 }

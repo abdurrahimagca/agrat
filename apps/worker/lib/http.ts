@@ -1,5 +1,6 @@
 // Shared pieces for routes: input validation, response documentation and errors.
 import type { ErrorHandler, ValidationTargets } from 'hono'
+import { HTTPException } from 'hono/http-exception'
 import type { ContentfulStatusCode } from 'hono/utils/http-status'
 import { describeRoute, resolver, validator } from 'hono-openapi'
 import type { StandardSchemaV1 } from '@standard-schema/spec'
@@ -78,6 +79,9 @@ export const doc = (d: {
 
 export const onError: ErrorHandler = (err, c) => {
   if (err instanceof Failure) return c.json({ error: err.code }, err.status)
+  // Thrown by Hono itself, for example for a JSON body that doesn't parse.
+  if (err instanceof HTTPException && err.status < 500)
+    return c.json({ error: err.status === 400 ? 'invalid_body' : 'request_failed' }, err.status)
   console.error(err)
   return c.json({ error: 'internal' }, 500)
 }

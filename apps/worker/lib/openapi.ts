@@ -22,4 +22,7 @@ export const openapi = (api: Hono<AppContext, any, any>) =>
       description: 'Invalid input. issues lists each failing field',
       content: { 'application/json': { schema: { $ref: '#/components/schemas/Problem' } } },
     },
+  }).catch((err) => {
+    cached = undefined // Try again on the next request instead of caching the failure.
+    throw err
   }))

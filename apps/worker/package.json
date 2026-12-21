@@ -9,10 +9,11 @@
     "migrate:local": "wrangler d1 migrations apply agrat --local",
     "migrate:remote": "wrangler d1 migrations apply agrat --remote",
     "types": "wrangler types",
-    "check": "wrangler types >/dev/null && tsc --noEmit && tsc -p tsconfig.api.json && bun scripts/db-check.ts",
+    "check": "bun run api-types && tsc --noEmit && bun scripts/db-check.ts",
     "openapi": "bun scripts/openapi.ts",
     "test": "vitest run",
-    "db:generate": "drizzle-kit generate"
+    "db:generate": "drizzle-kit generate",
+    "api-types": "wrangler types >/dev/null && tsc -p tsconfig.api.json"
   },
   "dependencies": {
     "drizzle-orm": "^0.45.4",

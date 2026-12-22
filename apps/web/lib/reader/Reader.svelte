@@ -1,10 +1,17 @@
 <!-- Reads books and text files, in pages or as one long scroll. -->
 <script lang="ts">
+  import ALargeSmall from '@lucide/svelte/icons/a-large-small'
+  import Maximize from '@lucide/svelte/icons/maximize'
+  import Pause from '@lucide/svelte/icons/pause'
+  import Play from '@lucide/svelte/icons/play'
+  import SearchIcon from '@lucide/svelte/icons/search'
+  import TableOfContents from '@lucide/svelte/icons/table-of-contents'
   import type { Place, View } from 'foliate-js/view.js'
-  import { onMount } from 'svelte'
+  import { onMount, type Component } from 'svelte'
   import { contentUrl, type Item } from '../api'
   import Message from '../Message.svelte'
   import { trackPosition } from '../position'
+  import IconButton from '../ui/IconButton.svelte'
   import Frame from '../viewers/Frame.svelte'
   import Appearance from './Appearance.svelte'
   import { autoScroll } from './auto-scroll'
@@ -133,7 +140,7 @@
   }
 
   function onkey(e: KeyboardEvent) {
-    if (e.ctrlKey || e.metaKey || e.altKey) return
+    if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey) return
     if ((e.target as Element).closest?.('input, [role=menu]') && e.key !== 'Escape') return
     if (e.key === ' ' && (e.target as Element).closest?.('button, a')) return
     const action = keys[e.key === ' ' && e.shiftKey ? 'Shift ' : e.key]
@@ -168,20 +175,17 @@
 
 <svelte:window onkeydown={onkey} onpagehide={position.flush} />
 
-{#snippet tool(name: Panel, label: string)}
-  <button class="btn" aria-pressed={panel === name} onclick={() => show(name)}>{label}</button>
+{#snippet tool(name: Panel, label: string, icon: Component)}
+  <IconButton {icon} {label} pressed={panel === name} onclick={() => show(name)} />
 {/snippet}
 
 <Frame {file} bind:focused {controls}>
   {#snippet tools()}
     {#if view}
-      {#if toc.length}{@render tool('contents', 'Contents')}{/if}
-      {@render tool('search', 'Search')}
-      {#if !view.isFixedLayout}{@render tool('appearance', 'Appearance')}{/if}
-      {#if scrolls}
-        <button class="btn" aria-pressed={playing} onclick={() => (playing = !playing)}>Auto-scroll</button>
-      {/if}
-      <button class="btn" aria-pressed={focused} onclick={() => (focused = !focused)}>Focus</button>
+      {#if toc.length}{@render tool('contents', 'Contents', TableOfContents)}{/if}
+      {@render tool('search', 'Search', SearchIcon)}
+      {#if !view.isFixedLayout}{@render tool('appearance', 'Appearance', ALargeSmall)}{/if}
+      <IconButton icon={Maximize} label="Focus" pressed={focused} onclick={() => (focused = !focused)} />
     {/if}
   {/snippet}
 
@@ -228,7 +232,16 @@
             value={place.fraction}
             onchange={(e) => view?.goToFraction(e.currentTarget.valueAsNumber)}
           />
-          <span class="meta">{percent}</span>
+          <span class="end">
+            <span class="meta">{percent}</span>
+            {#if scrolls}
+              <IconButton
+                icon={playing ? Pause : Play}
+                label={playing ? 'Pause scrolling' : 'Scroll automatically'}
+                onclick={() => (playing = !playing)}
+              />
+            {/if}
+          </span>
         </footer>
       {/if}
     </div>
@@ -270,8 +283,10 @@
     gap: var(--s-4);
     min-height: var(--control-h);
   }
-  footer .meta:last-child {
-    text-align: right;
+  .end {
+    display: flex;
+    justify-content: end;
+    align-items: center;
   }
   .chapter {
     overflow: hidden;

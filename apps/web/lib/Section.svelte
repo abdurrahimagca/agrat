@@ -1,17 +1,20 @@
-<!-- One area of the sidebar (Inbox or Library): a title, buttons to add things and the tree. Files can be dropped on it. -->
+<!-- One area of the sidebar (Inbox or Library): a title, a menu to add things and the tree. Files can be dropped on it. -->
 <script lang="ts">
+  import Plus from '@lucide/svelte/icons/plus'
+  import Upload from '@lucide/svelte/icons/upload'
+  import type { Component } from 'svelte'
   import type { Item } from './api'
   import { dropZone } from './drop'
   import NameInput from './NameInput.svelte'
   import Tree from './Tree.svelte'
-  import UploadButton from './UploadButton.svelte'
+  import Menu from './ui/Menu.svelte'
 
   let {
     title,
     items,
     selectedId,
     onselect,
-    createLabel,
+    create,
     oncreate,
     onupload,
     ondrop,
@@ -20,7 +23,8 @@
     items: Item[]
     selectedId?: string
     onselect: (item: Item) => void
-    createLabel: string
+    /** What can be made here, besides uploading files. */
+    create: { label: string; icon: Component }
     oncreate: (name: string) => Promise<void>
     /** Files picked with the button. */
     onupload: (files: File[]) => void
@@ -29,13 +33,26 @@
   } = $props()
 
   let creating = $state(false)
+  let picker: HTMLInputElement
+
+  function onpick() {
+    onupload([...(picker.files ?? [])])
+    picker.value = '' // So picking the same file again counts as a change.
+  }
 </script>
 
 <section {@attach dropZone((files) => ondrop(files, null))}>
   <header>
     <h3>{title}</h3>
-    <button class="btn" onclick={() => (creating = true)}>{createLabel}</button>
-    <UploadButton onfiles={onupload} />
+    <Menu
+      label="Add to {title}"
+      icon={Plus}
+      actions={[
+        { ...create, onselect: () => (creating = true) },
+        { label: 'Upload files', icon: Upload, onselect: () => picker.click() },
+      ]}
+    />
+    <input type="file" multiple hidden bind:this={picker} onchange={onpick} />
   </header>
   {#if creating}
     <NameInput label="Name" onsave={oncreate} onclose={() => (creating = false)} />

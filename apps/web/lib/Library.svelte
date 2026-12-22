@@ -1,9 +1,11 @@
 <!-- The main screen: spaces, uploads and the file tree in the sidebar, and the selected item beside it. -->
 <script lang="ts">
+  import FolderPlus from '@lucide/svelte/icons/folder-plus'
+  import NotebookPen from '@lucide/svelte/icons/notebook-pen'
   import { api, call, type Destination, type Item, type NewItem, type Space } from './api'
   import { dropZone, ignoreDrop } from './drop'
   import FileView from './FileView.svelte'
-  import { setItems } from './library'
+  import { setClose, setItems } from './library'
   import Message from './Message.svelte'
   import Section from './Section.svelte'
   import Spaces from './Spaces.svelte'
@@ -25,6 +27,7 @@
   })
 
   setItems(() => items)
+  setClose(() => (selected = null))
 
   const space = $derived(spaces.find((s) => s.id === spaceId)!)
 
@@ -95,7 +98,7 @@
         items={items.filter((i) => i.area === 'inbox')}
         selectedId={selected?.id}
         onselect={(item) => (selected = item)}
-        createLabel="New note"
+        create={{ label: 'New note', icon: NotebookPen }}
         oncreate={(name) => createItem('inbox', 'note', name)}
         onupload={(files) => uploads.add(files, destination('inbox'))}
         ondrop={(files, parent_id) => uploads.add(files, { space_id: spaceId, area: 'inbox', parent_id })}
@@ -105,7 +108,7 @@
         items={items.filter((i) => i.area === 'library')}
         selectedId={selected?.id}
         onselect={(item) => (selected = item)}
-        createLabel="New folder"
+        create={{ label: 'New folder', icon: FolderPlus }}
         oncreate={(name) => createItem('library', 'folder', name)}
         onupload={(files) => uploads.add(files, destination('library'))}
         ondrop={(files, parent_id) => uploads.add(files, { space_id: spaceId, area: 'library', parent_id })}
@@ -115,7 +118,6 @@
 
   <main {@attach dropZone((files) => uploads.add(files, destination('library')))}>
     {#if selected?.kind === 'file'}
-      <button class="btn back" onclick={() => (selected = null)}>Back</button>
       <FileView file={selected} />
     {:else}
       <h2>{selected?.name ?? space.name}</h2>
@@ -143,9 +145,6 @@
     background: var(--sheet);
     overflow-y: auto;
   }
-  .back {
-    display: none;
-  }
   /* Small screens show the sidebar or the open file, one at a time. */
   @media (max-width: 800px) {
     .library {
@@ -156,14 +155,7 @@
       display: none;
     }
     .reading main {
-      display: grid;
-      grid-template-columns: minmax(0, 1fr);
-      grid-template-rows: auto minmax(0, 1fr);
       padding: var(--s-3);
-    }
-    .back {
-      display: inline-flex;
-      justify-self: start;
     }
   }
 </style>

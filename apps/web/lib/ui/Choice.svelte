@@ -15,24 +15,23 @@
   const name = $props.id()
 </script>
 
-<fieldset>
-  <legend>{label}</legend>
+<div role="radiogroup" aria-labelledby={name}>
+  <span id={name}>{label}</span>
   {#each options as option (option.value)}
     <label class="btn">
       <input type="radio" {name} checked={option.value === value} onchange={() => onchange(option.value)} />
       {option.label}
     </label>
   {/each}
-</fieldset>
+</div>
 
 <style>
-  fieldset {
+  div {
     display: flex;
-    flex-wrap: wrap;
-    border: 0;
+    align-items: center;
   }
-  legend {
-    margin-bottom: var(--s-1);
+  span {
+    margin-right: auto;
   }
   label {
     position: relative; /* Keeps the hidden input inside the button. */

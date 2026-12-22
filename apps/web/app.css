@@ -37,6 +37,9 @@ h3 { font: var(--weight-semibold) var(--text-lead) / var(--leading-snug) var(--f
 }
 .btn:hover { background: var(--paper); }
 .btn[aria-pressed='true'] { background: var(--ink); color: var(--on-ink); }
+/* Icons, from Lucide. */
+.lucide { flex: none; width: var(--icon); height: var(--icon); stroke-width: 1.5; }
+
 .btn.outline { box-shadow: inset 0 0 0 var(--border) var(--rule); }
 
 .field {

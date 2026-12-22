@@ -1,6 +1,6 @@
-<!-- Opens a file in the viewer for its format. A file no viewer can open just shows its name and a download link. -->
+<!-- Opens a file in the viewer for its format. A file no viewer can open just shows its name and can be downloaded. -->
 <script lang="ts">
-  import { contentUrl, type Item } from './api'
+  import type { Item } from './api'
   import { BOOKS, IMAGES } from './formats'
   import Frame from './viewers/Frame.svelte'
   import ImageViewer from './viewers/ImageViewer.svelte'
@@ -19,11 +19,9 @@
     {/await}
   {:else if format === 'html'}
     <PageViewer {file} />
+  {:else if IMAGES.includes(format)}
+    <ImageViewer {file} />
   {:else}
-    <Frame {file}>
-      {#if IMAGES.includes(format)}
-        <ImageViewer src={contentUrl(file.id)} name={file.name} />
-      {/if}
-    </Frame>
+    <Frame {file} />
   {/if}
 {/key}

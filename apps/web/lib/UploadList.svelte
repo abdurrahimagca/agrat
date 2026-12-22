@@ -1,5 +1,8 @@
 <!-- The files being uploaded, with their progress or what went wrong. -->
 <script lang="ts">
+  import RotateCw from '@lucide/svelte/icons/rotate-cw'
+  import X from '@lucide/svelte/icons/x'
+  import IconButton from './ui/IconButton.svelte'
   import type { Uploads } from './uploads.svelte'
 
   let { uploads }: { uploads: Uploads } = $props()
@@ -11,8 +14,8 @@
       <li>
         <span class="name">{upload.file.name}</span>
         {#if upload.error}
-          <button class="btn" onclick={() => uploads.start(upload)}>Retry</button>
-          <button class="btn" onclick={() => uploads.dismiss(upload)}>Dismiss</button>
+          <IconButton icon={RotateCw} label="Retry" onclick={() => uploads.start(upload)} />
+          <IconButton icon={X} label="Dismiss" onclick={() => uploads.dismiss(upload)} />
           <span class="meta error" role="alert">{upload.error}</span>
         {:else}
           <span class="meta">{Math.round(upload.sent * 100)}%</span>

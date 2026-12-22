@@ -1,4 +1,4 @@
-<!-- A number on a scale, with its current value written beside the label. -->
+<!-- A number on a scale: its label, the scale and its current value, on one line. -->
 <script lang="ts">
   let {
     label,
@@ -21,21 +21,25 @@
 
 <label>
   <span>{label}</span>
-  <span class="meta">{format(value)}</span>
   <input type="range" {min} {max} {step} {value} oninput={(e) => onchange(e.currentTarget.valueAsNumber)} />
+  <span class="meta">{format(value)}</span>
 </label>
 
 <style>
   label {
     display: grid;
-    grid-template-columns: 1fr auto;
-    align-items: baseline;
+    grid-template-columns: 3fr 3fr 1fr;
+    align-items: center;
+    gap: var(--s-2);
   }
   input {
-    grid-column: 1 / -1;
     width: 100%;
     height: var(--control-h);
     accent-color: var(--ink);
     cursor: pointer;
+  }
+  .meta {
+    text-align: right;
+    white-space: nowrap;
   }
 </style>

@@ -37,17 +37,15 @@
   <p class="meta" role="status">
     {#if pdf.matches.total}{pdf.matches.current} / {pdf.matches.total}{:else if !pdf.searching}No matches{/if}
   </p>
-  {#if pdf.scans.reading}
-    <p class="meta">Reading page {pdf.scans.reading} of {pdf.pageCount}</p>
-  {/if}
 {/if}
 
 <style>
   div {
     display: flex;
     gap: var(--s-1);
+    padding: var(--s-1);
   }
   p {
-    padding: var(--s-3);
+    padding: var(--s-2) var(--s-3);
   }
 </style>

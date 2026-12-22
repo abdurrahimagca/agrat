@@ -70,12 +70,14 @@ The web app is a few small Svelte components in `apps/web`:
 App.svelte           finds out who is signed in
 lib/Library.svelte   the main screen, and the only component that loads or creates anything besides App
 lib/Spaces.svelte    the menu that switches spaces
-lib/Section.svelte   Inbox or Library: title, buttons to add things, tree
+lib/NewDialog.svelte makes notes and folders, and picks files to upload
+lib/Section.svelte   Inbox or Library, with its tree
 lib/Tree.svelte      one level of the file tree
+lib/sidebar.svelte.ts whether the sidebar is collapsed, and which folders are closed
 lib/NameInput.svelte asks for the name of something new
 lib/Message.svelte   a centered message with Retry
 lib/FileView.svelte  picks the viewer for a file's format
-lib/viewers/         Frame.svelte (name, tools and focus mode around every file) and the image and HTML viewers
+lib/viewers/         Frame.svelte (header, menu, panel and focus mode around every file), controls.svelte.ts (what of that shows), and the image and HTML viewers
 lib/reader/          the reader for books and text, see Reading below
 lib/uploads.svelte.ts the files being uploaded; upload.ts sends one, UploadList.svelte shows them
 lib/drop.ts          lets files be dropped on an element
@@ -83,7 +85,7 @@ lib/ui/              reusable controls styled with our tokens, such as Menu.svel
 app.css              styles shared by every component, such as .btn and .field
 ```
 
-Only `lib/ui/` imports Bits UI. Everything else uses the finished controls, so screens need little CSS of their own.
+`lib/ui/` wraps Bits UI, and only `NewDialog.svelte` uses it directly, because it's the one dialog. Everything else uses the finished controls, so screens need little CSS of their own.
 
 To add a feature: make a folder with `schemas.ts`, `service.ts`, `routes.ts` and a test, mount its routes in `index.ts`, then run `bun run openapi` and commit the result.
 
@@ -149,11 +151,9 @@ PDF files open in `apps/web/lib/pdf/`. `pdf.svelte.ts` wraps the viewer that com
 - **The main thread stays free.** pdf.js reads the file in its own web worker.
 - **Zoom is sharp but bounded.** Past 16 million pixels a page is only drawn sharply where it's visible. While pinching, the page is stretched, and it's drawn again once the fingers rest.
 - **Themes tint the pages.** The page is blended with the theme's colors, and inverted in dark ones.
-- **Scans are read with Tesseract,** as WebAssembly in a web worker, so files never leave the browser. `scans.svelte.ts` does this for every page in view that has no text, and gives the result to pdf.js as if it was in the file. That's why selecting, copying and searching need no code of their own. Searching reads the whole file, one page after the other. The engine takes about 250 MB of memory, so it only runs while there's something to read.
-- **A page is only read once per browser.** Its text is kept in the browser's cache storage. When search across files comes, it should be saved on the server.
-- **Languages:** English and Turkish, always both, because it's as accurate as knowing the right one. For another, add its `@tesseract.js-data` package and its code in `scans.svelte.ts`.
+- **Scans are only pictures.** Their text can't be selected, copied or searched. Reading it in the browser with Tesseract was tried and removed, because it made scans slow. If it comes back, it should run once per file on the server.
 - **Position:** the page, the place on it and the zoom, as pdf.js writes them in a link (`page=3&zoom=120,0,500`).
-- **Browsers:** it's the "legacy" build of pdf.js, because the normal one only runs in the newest browsers. `vite.config.ts` copies its fonts and image decoders to `/pdfjs/`, and Tesseract to `/tesseract/`. They load when a file needs them.
+- **Browsers:** it's the "legacy" build of pdf.js, because the normal one only runs in the newest browsers. `vite.config.ts` copies its fonts and image decoders to `/pdfjs/`. They load when a file needs them.
 - **Budgets,** for a mid-range Android phone: first page under 1s, scrolling at 60fps, and under 300MB of memory for 500 pages. Not measured on a phone yet. In desktop Chromium with the CPU slowed down four times, a 516-page file shows its first page in 1.2s and scrolls at 60fps.
 
 ## Open

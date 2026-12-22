@@ -1,113 +1,158 @@
 <!--
-  What every open file has around it: its name, the viewer's own tools and a menu for everything else.
-  In focus mode only the document is left, on the whole screen. The viewer decides when the controls come back.
+  What every open file has around it: its name, the viewer's own tools and panels, and a menu for everything else.
+  In focus mode the document fills the window. The header comes back over it when the pointer is at the top, when it has
+  keyboard focus, or after a tap on touch screens.
 -->
 <script lang="ts">
-  import ArrowLeft from '@lucide/svelte/icons/arrow-left'
   import Download from '@lucide/svelte/icons/download'
   import Ellipsis from '@lucide/svelte/icons/ellipsis'
+  import Minimize from '@lucide/svelte/icons/minimize'
   import type { Snippet } from 'svelte'
   import { contentUrl, type Item } from '../api'
-  import { getClose } from '../library'
   import IconButton from '../ui/IconButton.svelte'
   import Menu, { type Action } from '../ui/Menu.svelte'
+  import { Controls, type Panel } from './controls.svelte'
+  import Header from './Header.svelte'
 
   let {
     file,
+    controls = new Controls(),
     tools,
+    views = [],
     actions = [],
+    panel,
     children,
-    focused = $bindable(false),
-    controls = true,
   }: {
     file: Item
+    controls?: Controls
     /** Buttons for what's used all the time. */
     tools?: Snippet
-    /** Menu items for the rest. */
+    /** Menu items for other ways to look at the file, like search or focus. */
+    views?: Action[]
+    /** Menu items for what can be done with it. */
     actions?: Action[]
+    /** Draws the open panel. */
+    panel?: Snippet<[Panel]>
     children?: Snippet
-    focused?: boolean
-    /** Whether the controls show in focus mode. */
-    controls?: boolean
   } = $props()
 
-  const close = getClose()
+  let article: HTMLElement
+  let top: HTMLElement
+
   const download = $derived({ label: 'Download', icon: Download, link: { href: contentUrl(file.id), download: file.name } })
+  // Notes have nothing to download yet.
+  const menu = $derived([views, file.kind === 'file' ? [...actions, download] : actions].filter((group) => group.length))
 
   $effect(() => {
-    if (!focused) return
-    // Without this, or where it isn't allowed, focus mode still fills the window.
-    document.documentElement.requestFullscreen?.().catch(() => {})
-    return () => {
-      if (document.fullscreenElement) document.exitFullscreen()
-    }
+    // The button that was just clicked would keep the header in view.
+    if (controls.focused && top.contains(document.activeElement)) (document.activeElement as HTMLElement).blur()
   })
 
-  /** Escape leaves full screen without telling the page why. */
-  function onfullscreenchange() {
-    if (!document.fullscreenElement) focused = false
+  /** Choosing a panel in the menu opens that before the menu closes. */
+  function setMenu(open: boolean) {
+    if (open) controls.open = 'more'
+    else if (controls.open === 'more') controls.open = null
+  }
+
+  /** A panel that was just opened keeps the focus, and in focus mode the button would bring the header back. */
+  function onCloseAutoFocus(e: Event) {
+    if (controls.open || controls.focused) e.preventDefault()
+  }
+
+  /** A click beside the file closes its panel. The menu closes by itself. */
+  function onpointerdown(e: PointerEvent) {
+    if (controls.open !== 'more' && !article.contains(e.target as Node)) controls.open = null
+  }
+
+  function onpointerenter(e: PointerEvent) {
+    if (e.pointerType !== 'touch') controls.atTop = true
   }
 </script>
 
-<svelte:document {onfullscreenchange} />
+<svelte:window {onpointerdown} />
 
-<article class={{ focused }}>
-  {#if !focused || controls}
-    <header>
-      <span class="back"><IconButton icon={ArrowLeft} label="Back" onclick={close} /></span>
-      <h2>{file.name}</h2>
-      {@render tools?.()}
-      <Menu label="More" icon={Ellipsis} actions={[...actions, download]} />
-    </header>
-  {/if}
+<article class={{ focused: controls.focused }} bind:this={article}>
+  <div
+    class={['top', { hidden: !controls.header }]}
+    role="presentation"
+    bind:this={top}
+    {onpointerenter}
+    onpointerleave={() => (controls.atTop = false)}
+  >
+    <!-- What the pointer touches to bring the header back. Pages in an iframe keep every other movement to themselves. -->
+    {#if controls.focused}<div class="edge"></div>{/if}
+    <div class="header">
+      <Header name={file.name} focused={controls.focused}>
+        {#if controls.focused}
+          <IconButton icon={Minimize} label="Leave focus" onclick={controls.toggleFocus} />
+        {/if}
+        {@render tools?.()}
+        {#if menu.length}
+          <Menu
+            label="More"
+            icon={Ellipsis}
+            groups={menu}
+            bind:open={() => controls.open === 'more', setMenu}
+            {onCloseAutoFocus}
+          />
+        {/if}
+      </Header>
+    </div>
+  </div>
   {@render children?.()}
+  {#if panel && controls.open && controls.open !== 'more'}
+    <section class="panel" aria-label={controls.open}>{@render panel(controls.open)}</section>
+  {/if}
 </article>
 
 <style>
   article {
+    position: relative;
     display: grid;
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: auto minmax(0, 1fr);
-    gap: var(--s-4);
     height: 100%;
-  }
-  header {
-    display: flex;
-    align-items: center;
-    gap: var(--s-1);
-  }
-  .back {
-    display: none;
-  }
-  h2 {
-    flex: 1;
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    background: var(--sheet);
   }
   .focused {
     position: fixed;
     inset: 0;
+    z-index: 1;
     grid-template-rows: minmax(0, 1fr);
-    background: var(--sheet);
   }
   /* Over the document instead of above it, so the text stays where it is. */
-  .focused header {
+  .focused .top {
     position: absolute;
     inset: 0 0 auto;
-    z-index: 1;
-    padding: var(--s-3) var(--s-5);
-    background: var(--sheet);
-    border-bottom: var(--border) solid var(--rule);
+    z-index: 2;
+    pointer-events: none;
   }
-  @media (max-width: 800px) {
-    article:not(.focused) .back {
-      display: block;
-    }
-    h2 {
-      font: var(--weight-semibold) var(--text-lead) / var(--leading-snug) var(--font);
-      letter-spacing: normal;
-    }
+  .focused .edge {
+    position: absolute;
+    inset: 0 0 auto;
+    height: var(--s-4);
+    pointer-events: auto;
+  }
+  .focused .header {
+    position: relative;
+    pointer-events: auto;
+  }
+  .focused .hidden:not(:has(:focus-visible)) .header {
+    opacity: 0;
+    pointer-events: none;
+  }
+  .panel {
+    position: absolute;
+    top: calc(var(--header-h) + var(--s-2));
+    right: var(--s-2);
+    z-index: 3;
+    width: var(--panel-w);
+    max-width: calc(100% - 2 * var(--s-2));
+    max-height: calc(100% - var(--header-h) - 2 * var(--s-2));
+    overflow-y: auto;
+    padding: var(--s-1);
+    background: var(--sheet);
+    border: var(--border) solid var(--rule);
+    border-radius: var(--radius);
   }
 </style>

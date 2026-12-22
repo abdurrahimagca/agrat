@@ -22,19 +22,25 @@
     settings.set({ theme: 'auto', themes: now.themes.filter((other) => other.id !== theme.id) })
 </script>
 
-<div>
-  <button aria-pressed={now.theme === 'auto'} onclick={() => settings.set({ theme: 'auto' })}>Auto</button>
+{#snippet swatch(id: string, name: string, { background, text }: Theme, sample = 'Aa')}
+  <button
+    aria-label={name}
+    title={name}
+    aria-pressed={now.theme === id}
+    style:background-color={background}
+    style:color={text}
+    onclick={() => settings.set({ theme: id })}
+  >
+    {sample}
+  </button>
+{/snippet}
+
+<div role="group" aria-label="Theme">
+  {@render swatch('auto', 'Auto', settings.autoTheme, 'Auto')}
   {#each [...BUILT_IN, ...now.themes] as theme (theme.id)}
-    <button
-      aria-pressed={now.theme === theme.id}
-      style:background-color={theme.background}
-      style:color={theme.text}
-      onclick={() => settings.set({ theme: theme.id })}
-    >
-      {theme.name}
-    </button>
+    {@render swatch(theme.id, theme.name, theme)}
   {/each}
-  <button aria-label="New theme" onclick={createTheme}><Plus /></button>
+  <button class="new" aria-label="New theme" title="New theme" onclick={createTheme}><Plus /></button>
 </div>
 
 {#if custom}
@@ -44,27 +50,23 @@
 <style>
   div {
     display: grid;
-    grid-template-columns: repeat(3, 1fr);
+    grid-template-columns: repeat(5, minmax(0, 1fr));
     gap: var(--s-2);
   }
   button {
     display: grid;
-    align-items: center;
-    min-height: var(--s-8);
-    padding: 0 var(--s-2);
-    border: var(--border) solid var(--rule);
+    place-items: center;
+    min-height: var(--control-h-large);
+    border: var(--border) solid var(--edge);
     border-radius: var(--radius);
-    background: var(--sheet);
+    background: none;
     cursor: pointer;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
   }
-  button > :global(svg) {
-    margin: auto;
+  .new:hover {
+    background: var(--hover);
   }
   [aria-pressed='true'] {
     outline: var(--focus-w) solid var(--ink);
-    outline-offset: var(--border);
+    outline-offset: var(--focus-w);
   }
 </style>

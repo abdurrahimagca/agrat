@@ -29,13 +29,9 @@
     "@fontsource-variable/source-serif-4": "^5.3.2",
     "@fontsource/atkinson-hyperlegible": "^5.3.1",
     "@lucide/svelte": "^1.95.0",
-    "@tesseract.js-data/eng": "1.0.0",
-    "@tesseract.js-data/tur": "1.0.0",
     "bits-ui": "^2.24.3",
     "foliate-js": "github:johnfactotum/foliate-js#78914aef4466eb960965702401634c2cb348e9b1",
     "hono": "^5.0.3",
-    "pdfjs-dist": "6.5.438",
-    "tesseract.js": "7.0.0",
-    "tesseract.js-core": "7.0.0"
+    "pdfjs-dist": "6.5.438"
   }
 }

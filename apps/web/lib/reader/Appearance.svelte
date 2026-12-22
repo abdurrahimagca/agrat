@@ -1,147 +1,145 @@
-<!-- Everything about how documents look, in groups. The last ones depend on what's open. -->
+<!-- Everything about how documents look. A PDF has its own pages, so most of it is only for books. -->
 <script lang="ts">
-  import BookOpen from '@lucide/svelte/icons/book-open'
-  import Palette from '@lucide/svelte/icons/palette'
-  import Pilcrow from '@lucide/svelte/icons/pilcrow'
-  import RotateCcw from '@lucide/svelte/icons/rotate-ccw'
-  import Type from '@lucide/svelte/icons/type'
+  import type { Pdf } from '../pdf/pdf.svelte'
   import Choice from '../ui/Choice.svelte'
-  import IconButton from '../ui/IconButton.svelte'
-  import Menu from '../ui/Menu.svelte'
+  import Group from '../ui/Group.svelte'
+  import Select from '../ui/Select.svelte'
   import Slider from '../ui/Slider.svelte'
-  import Tabs from '../ui/Tabs.svelte'
+  import Tiles from '../ui/Tiles.svelte'
   import Toggle from '../ui/Toggle.svelte'
   import { fontChoices } from './fonts'
   import { settings } from './settings.svelte'
   import ThemePicker from './ThemePicker.svelte'
 
-  let { kind = 'book' }: { kind?: 'book' | 'pdf' } = $props()
+  let { pdf }: { /** The open file, if it's a PDF. */ pdf?: Pdf } = $props()
 
   const now = $derived(settings.current)
-  const font = $derived(fontChoices.find((f) => f.value === now.font) ?? fontChoices[0]!)
+  const scrolls = $derived((pdf ? now.pdf_layout : now.layout) === 'scroll')
 
-  const theme = { name: 'Theme', icon: Palette }
-  const text = { name: 'Text', icon: Type }
-  const paragraphs = { name: 'Paragraphs', icon: Pilcrow }
-  const page = { name: 'Page', icon: BookOpen }
-  const tabs = $derived({ book: [theme, text, paragraphs, page], pdf: [theme, page] }[kind])
-
-  const layouts = [
-    { value: 'pages', label: 'Pages' },
-    { value: 'scroll', label: 'Scroll' },
+  const scroll = { value: 'scroll', label: 'Scroll', picture: 'M7 1v9h14V1M7 27V14h14v13' } as const
+  const onePage = 'M6 4h16v20H6z'
+  const twoPages = 'M1.5 5H14v18H1.5zM14 5h12.5v18H14z'
+  const pdfLayouts = [
+    scroll,
+    { value: 'one', label: 'One page', picture: onePage },
+    { value: 'two', label: 'Two pages', picture: twoPages },
   ] as const
+  const bookLayouts = [scroll, { value: 'pages', label: 'Pages', picture: twoPages }] as const
+
+  /** Stored as two settings, from when pages could also scroll in pairs. */
+  const pdfLayout = $derived(now.pdf_layout === 'scroll' ? 'scroll' : now.two_pages ? 'two' : 'one')
+  const setPdfLayout = (layout: typeof pdfLayout) =>
+    settings.set({ pdf_layout: layout === 'scroll' ? 'scroll' : 'pages', two_pages: layout === 'two' })
 
   const percent = (value: number) => `${Math.round(value * 100)}%`
   const lines = (value: number) => (value ? `${value} ${value === 1 ? 'line' : 'lines'}` : 'Off')
 </script>
 
-{#snippet speed()}
-  <Slider
-    label="Scroll speed"
-    value={now.scroll_speed}
-    min={5}
-    max={200}
-    step={5}
-    onchange={(scroll_speed) => settings.set({ scroll_speed })}
-  />
-{/snippet}
+<div>
+  <ThemePicker />
 
-{#snippet ruler()}
-  <Slider label="Reading ruler" value={now.ruler} min={0} max={8} step={1} format={lines} onchange={(ruler) => settings.set({ ruler })} />
-{/snippet}
-
-<Tabs {tabs}>
-  {#snippet actions()}
-    <IconButton icon={RotateCcw} label="Reset" onclick={() => settings.reset()} />
-  {/snippet}
-
-  {#snippet children(group)}
-    {#if group === 'Theme'}
-      <ThemePicker />
-    {:else if group === 'Text'}
-      <div class="row">
-        Font
-        <Menu label={font.label} choices={fontChoices} chosen={font.value} onchoose={(font) => settings.set({ font })} />
-      </div>
-      <Slider label="Size" value={now.size} min={12} max={48} step={1} onchange={(size) => settings.set({ size })} />
-      <Slider label="Weight" value={now.weight} min={300} max={800} step={50} onchange={(weight) => settings.set({ weight })} />
-      <Slider
-        label="Letter spacing"
-        value={now.letter_spacing}
-        min={-0.05}
-        max={0.2}
-        step={0.01}
-        format={percent}
-        onchange={(letter_spacing) => settings.set({ letter_spacing })}
-      />
-    {:else if group === 'Paragraphs'}
-      <Slider
-        label="Line height"
-        value={now.line_height}
-        min={1}
-        max={2.6}
-        step={0.05}
-        format={percent}
-        onchange={(line_height) => settings.set({ line_height })}
-      />
-      <Slider
-        label="Space between"
-        value={now.paragraph_gap}
-        min={0}
-        max={2.5}
-        step={0.1}
-        format={percent}
-        onchange={(paragraph_gap) => settings.set({ paragraph_gap })}
-      />
-      <Slider
-        label="First line indent"
-        value={now.indent}
-        min={0}
-        max={4}
-        step={0.25}
-        format={percent}
-        onchange={(indent) => settings.set({ indent })}
-      />
+  {#if pdf}
+    <Tiles label="Layout" options={pdfLayouts} value={pdfLayout} onchange={setPdfLayout} />
+    <Choice
+      label="Fit"
+      options={[
+        { value: 'page-width', label: 'Width' },
+        { value: 'page-fit', label: 'Page' },
+      ]}
+      value={pdf.fitted}
+      onchange={(size) => pdf.fit(size)}
+    />
+  {:else}
+    <Tiles label="Layout" options={bookLayouts} value={now.layout} onchange={(layout) => settings.set({ layout })} />
+    {#if !scrolls}
       <Choice
-        label="Align"
-        options={[
-          { value: 'original', label: 'Original' },
-          { value: 'left', label: 'Left' },
-          { value: 'justify', label: 'Justify' },
-        ]}
-        value={now.align}
-        onchange={(align) => settings.set({ align })}
+        label="Columns"
+        options={[1, 2, 3].map((n) => ({ value: n, label: String(n) }))}
+        value={now.columns}
+        onchange={(columns) => settings.set({ columns })}
       />
-      <Toggle label="Hyphens" checked={now.hyphens} onchange={(hyphens) => settings.set({ hyphens })} />
-    {:else if kind === 'pdf'}
-      <Choice label="Layout" options={layouts} value={now.pdf_layout} onchange={(pdf_layout) => settings.set({ pdf_layout })} />
-      <Toggle label="Two pages" checked={now.two_pages} onchange={(two_pages) => settings.set({ two_pages })} />
-      {#if now.pdf_layout === 'scroll'}{@render speed()}{/if}
-      {@render ruler()}
-    {:else}
-      <Choice label="Layout" options={layouts} value={now.layout} onchange={(layout) => settings.set({ layout })} />
-      {#if now.layout === 'pages'}
-        <Choice
-          label="Columns"
-          options={[1, 2, 3].map((n) => ({ value: n, label: String(n) }))}
-          value={now.columns}
-          onchange={(columns) => settings.set({ columns })}
-        />
-        <Toggle label="Slide pages" checked={now.animated} onchange={(animated) => settings.set({ animated })} />
-      {:else}
-        {@render speed()}
-      {/if}
-      <Slider label="Line length" value={now.width} min={320} max={1400} step={20} onchange={(width) => settings.set({ width })} />
-      <Slider label="Margin" value={now.margin} min={0} max={160} step={4} onchange={(margin) => settings.set({ margin })} />
-      {@render ruler()}
     {/if}
-  {/snippet}
-</Tabs>
+  {/if}
+
+  <section>
+    {#if !pdf}
+      <Select label="Font" options={fontChoices} value={now.font} onchange={(font) => settings.set({ font })} />
+      <Slider label="Size" value={now.size} min={12} max={48} step={1} onchange={(size) => settings.set({ size })} />
+    {/if}
+    {#if scrolls}
+      <Slider
+        label="Scroll speed"
+        value={now.scroll_speed}
+        min={5}
+        max={200}
+        step={5}
+        onchange={(scroll_speed) => settings.set({ scroll_speed })}
+      />
+    {/if}
+    <Slider label="Reading ruler" value={now.ruler} min={0} max={8} step={1} format={lines} onchange={(ruler) => settings.set({ ruler })} />
+  </section>
+
+  {#if !pdf}
+    <section>
+      <Group title="Text" set="appearance">
+        <Slider label="Weight" value={now.weight} min={300} max={800} step={50} onchange={(weight) => settings.set({ weight })} />
+        <Slider
+          label="Spacing"
+          value={now.letter_spacing}
+          min={-0.05}
+          max={0.2}
+          step={0.01}
+          format={percent}
+          onchange={(letter_spacing) => settings.set({ letter_spacing })}
+        />
+      </Group>
+      <Group title="Paragraphs" set="appearance">
+        <Slider
+          label="Line height"
+          value={now.line_height}
+          min={1}
+          max={2.6}
+          step={0.05}
+          format={percent}
+          onchange={(line_height) => settings.set({ line_height })}
+        />
+        <Slider
+          label="Gap"
+          value={now.paragraph_gap}
+          min={0}
+          max={2.5}
+          step={0.1}
+          format={percent}
+          onchange={(paragraph_gap) => settings.set({ paragraph_gap })}
+        />
+        <Slider label="Indent" value={now.indent} min={0} max={4} step={0.25} format={percent} onchange={(indent) => settings.set({ indent })} />
+        <Select
+          label="Align"
+          options={[
+            { value: 'original', label: 'Original' },
+            { value: 'left', label: 'Left' },
+            { value: 'justify', label: 'Justify' },
+          ]}
+          value={now.align}
+          onchange={(align) => settings.set({ align: align as typeof now.align })}
+        />
+        <Toggle label="Hyphens" checked={now.hyphens} onchange={(hyphens) => settings.set({ hyphens })} />
+      </Group>
+      <Group title="Page" set="appearance">
+        <Slider label="Line length" value={now.width} min={320} max={1400} step={20} onchange={(width) => settings.set({ width })} />
+        <Slider label="Margin" value={now.margin} min={0} max={160} step={4} onchange={(margin) => settings.set({ margin })} />
+        {#if !scrolls}
+          <Toggle label="Slide pages" checked={now.animated} onchange={(animated) => settings.set({ animated })} />
+        {/if}
+      </Group>
+    </section>
+  {/if}
+</div>
 
 <style>
-  .row {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
+  div {
+    display: grid;
+    gap: var(--s-4);
+    padding: var(--s-3);
   }
 </style>

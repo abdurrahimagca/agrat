@@ -8,7 +8,8 @@
   }: {
     label: string
     options: readonly { value: Value; label: string }[]
-    value: Value
+    /** Null if none of them is chosen. */
+    value: Value | null
     onchange: (value: Value) => void
   } = $props()
 

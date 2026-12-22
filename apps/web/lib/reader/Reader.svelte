@@ -4,21 +4,22 @@
   import Maximize from '@lucide/svelte/icons/maximize'
   import SearchIcon from '@lucide/svelte/icons/search'
   import TableOfContents from '@lucide/svelte/icons/table-of-contents'
-  import type { Place, View } from 'foliate-js/view.js'
-  import { onMount, type Component } from 'svelte'
+  import type { Place, TocItem, View } from 'foliate-js/view.js'
+  import { onMount } from 'svelte'
   import type { Item } from '../api'
   import Message from '../Message.svelte'
   import { trackPosition } from '../position'
   import IconButton from '../ui/IconButton.svelte'
+  import { Controls } from '../viewers/controls.svelte'
   import Frame from '../viewers/Frame.svelte'
   import Appearance from './Appearance.svelte'
   import AutoScroll from './AutoScroll.svelte'
   import { scrollBook } from './auto-scroll'
   import Contents from './Contents.svelte'
-  import { hideTaps, listen, type ReaderInput } from './input'
+  import { hideTaps, listen, press, type ReaderInput } from './input'
   import Layout from './Layout.svelte'
   import { openBook } from './open'
-  import Progress from './Progress.svelte'
+  import ProgressBar from './ProgressBar.svelte'
   import Ruler from './Ruler.svelte'
   import Search from './Search.svelte'
   import { settings } from './settings.svelte'
@@ -26,23 +27,27 @@
 
   let { file }: { file: Item } = $props()
 
-  type Panel = 'contents' | 'search' | 'appearance'
-
   let area = $state() as HTMLElement
   let view = $state.raw<View>()
   let place = $state.raw<Place>()
   let failed = $state(false)
-  let panel = $state<Panel | null>(null)
-  let focused = $state(false)
-  let controls = $state(false)
   let playing = $state(false)
   let pointer = $state(0)
+  const controls = new Controls()
 
   const theme = $derived(settings.theme)
   const toc = $derived(view?.book.toc ?? [])
   const scrolls = $derived(settings.current.layout === 'scroll' && !view?.isFixedLayout)
   const percent = $derived(`${Math.round((place?.fraction ?? 0) * 100)}%`)
   const chapter = $derived(place?.tocItem?.label.trim() ?? '')
+
+  const views = $derived.by(() => {
+    if (!view) return []
+    const search = { label: 'Search', icon: SearchIcon, onselect: () => controls.toggle('search') }
+    const contents = { label: 'Contents', icon: TableOfContents, onselect: () => controls.toggle('contents') }
+    const focus = { label: 'Focus', icon: Maximize, onselect: controls.toggleFocus }
+    return [search, ...(toc.length ? [contents] : []), ...(controls.focused ? [] : [focus])]
+  })
 
   // svelte-ignore state_referenced_locally
   const position = trackPosition(file)
@@ -111,22 +116,17 @@
   $effect(() => {
     const feet = place && view?.renderer.feet
     if (!feet?.length) return
-    feet[0]!.textContent = focused ? chapter : ''
-    feet.at(-1)!.textContent = focused ? percent : ''
+    feet[0]!.textContent = controls.focused ? chapter : ''
+    feet.at(-1)!.textContent = controls.focused ? percent : ''
   })
 
-  function show(next: Panel) {
-    panel = panel === next ? null : next
+  function goToChapter({ href }: TocItem) {
+    controls.open = null
+    view?.goTo(href)
   }
 
   function changeSize(by: number) {
     settings.set({ size: Math.min(48, Math.max(12, settings.current.size + by)) })
-  }
-
-  /** Escape closes one thing at a time. */
-  function back() {
-    if (panel) panel = null
-    else focused = false
   }
 
   const keys: Record<string, () => void> = {
@@ -139,34 +139,25 @@
     '+': () => changeSize(1),
     '=': () => changeSize(1),
     '-': () => changeSize(-1),
-    '/': () => show('search'),
-    f: () => (focused = !focused),
+    '/': () => controls.toggle('search'),
+    f: controls.toggleFocus,
     p: () => (playing = !playing),
-    Escape: back,
-  }
-
-  function onkey(e: KeyboardEvent) {
-    if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey) return
-    if ((e.target as Element).closest?.('input, [role=menu]') && e.key !== 'Escape') return
-    if (e.key === ' ' && (e.target as Element).closest?.('button, a')) return
-    const action = keys[e.key === ' ' && e.shiftKey ? 'Shift ' : e.key]
-    if (!action) return
-    e.preventDefault()
-    action()
+    Escape: controls.back,
   }
 
   let turned = -Infinity
 
   const input: ReaderInput = {
-    onkey,
-    onpointer: (y) => (pointer = y),
-    ontap(side) {
-      if (side === 'left') view?.goLeft()
+    onkey: (e) => press(e, keys),
+    onpointer(y, byTouch) {
+      pointer = y
+      if (!byTouch) controls.point(y, area.clientHeight)
+    },
+    ontap(side, byTouch) {
+      if (controls.open) controls.open = null
+      else if (side === 'left') view?.goLeft()
       else if (side === 'right') view?.goRight()
-      else {
-        controls = !controls
-        if (focused && !controls) panel = null
-      }
+      else if (byTouch) controls.tapped = !controls.tapped
     },
     /** In pages, the wheel turns one page at a time, however long a trackpad keeps gliding. */
     onwheel(e) {
@@ -179,42 +170,40 @@
   }
 </script>
 
-<svelte:window onkeydown={onkey} onpagehide={position.flush} />
+<svelte:window onkeydown={input.onkey} onpagehide={position.flush} />
 
-{#snippet tool(name: Panel, label: string, icon: Component)}
-  <IconButton {icon} {label} pressed={panel === name} onclick={() => show(name)} />
-{/snippet}
-
-{#snippet side()}
-  {#if panel === 'contents'}
-    <Contents items={toc} current={place?.tocItem} onopen={(item) => view?.goTo(item.href)} />
-  {:else if panel === 'search'}
-    <Search view={view!} />
-  {:else}
-    <Appearance />
-  {/if}
-{/snippet}
-
-{#snippet progress()}
-  <Progress label={chapter} value={place!.fraction} text={percent} onseek={(fraction) => view?.goToFraction(fraction)}>
+{#snippet bar()}
+  <ProgressBar label="Progress" value={place!.fraction} text={percent} onseek={(fraction) => view?.goToFraction(fraction)}>
     {#if scrolls}<AutoScroll bind:playing />{/if}
-  </Progress>
+  </ProgressBar>
 {/snippet}
 
-<Frame {file} bind:focused {controls}>
+<Frame {file} {controls} {views}>
   {#snippet tools()}
-    {#if view}
-      {#if toc.length}{@render tool('contents', 'Contents', TableOfContents)}{/if}
-      {@render tool('search', 'Search', SearchIcon)}
-      {#if !view.isFixedLayout}{@render tool('appearance', 'Appearance', ALargeSmall)}{/if}
-      <IconButton icon={Maximize} label="Focus" pressed={focused} onclick={() => (focused = !focused)} />
+    {#if view && !view.isFixedLayout}
+      <IconButton
+        icon={ALargeSmall}
+        label="Appearance"
+        pressed={controls.open === 'appearance'}
+        onclick={() => controls.toggle('appearance')}
+      />
+    {/if}
+  {/snippet}
+
+  {#snippet panel(open)}
+    {#if open === 'contents'}
+      <Contents items={toc} current={place?.tocItem} onopen={goToChapter} />
+    {:else if open === 'search'}
+      <Search view={view!} />
+    {:else}
+      <Appearance />
     {/if}
   {/snippet}
 
   {#if failed}
     <Message text="Can't open this file" />
   {:else}
-    <Layout {focused} {controls} bind:area panel={view && panel ? side : undefined} footer={place ? progress : undefined}>
+    <Layout {controls} bind:area bar={place ? bar : undefined}>
       {#if settings.current.ruler}
         <Ruler y={pointer} height={settings.current.ruler * settings.current.size * settings.current.line_height} />
       {/if}

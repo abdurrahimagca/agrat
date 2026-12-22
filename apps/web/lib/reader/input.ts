@@ -2,12 +2,12 @@
 // Events in a frame don't reach the page around it, so every loaded chapter has to be listened to.
 
 export type ReaderInput = {
-  /** A click on the left or right edge, or anywhere between them. */
-  ontap: (side: 'left' | 'middle' | 'right') => void
+  /** A click or a tap on the left or right edge, or anywhere between them. */
+  ontap: (side: 'left' | 'middle' | 'right', byTouch: boolean) => void
   onkey: (e: KeyboardEvent) => void
   onwheel: (e: WheelEvent) => void
   /** How far down the reading area the pointer is, in pixels. */
-  onpointer: (y: number) => void
+  onpointer: (y: number, byTouch: boolean) => void
 }
 
 const EDGE = 0.2 // How much of the width each edge takes.
@@ -16,15 +16,31 @@ const STILL = 10 // A finger that moves fewer pixels than this is tapping.
 export function listen(target: Document | HTMLElement, area: HTMLElement, input: ReaderInput) {
   const options = { passive: true } as const
   const on = target.addEventListener.bind(target) as Document['addEventListener']
+  let byTouch = false // Not every browser says it in the click.
+  on('pointerdown', (e) => (byTouch = e.pointerType === 'touch'), options)
   on('click', (e) => {
     if (e.detail > 1 || isInteractive(e.target) || hasSelection(target)) return
     const { x } = place(e, area)
-    input.ontap(x < EDGE ? 'left' : x > 1 - EDGE ? 'right' : 'middle')
+    input.ontap(x < EDGE ? 'left' : x > 1 - EDGE ? 'right' : 'middle', byTouch)
   })
-  on('pointermove', (e) => input.onpointer(place(e, area).y), options)
+  on('pointermove', (e) => input.onpointer(place(e, area).y, e.pointerType === 'touch'), options)
   on('wheel', input.onwheel, options)
   // Outside a frame, the window hears the keys.
   if (target.nodeType === Node.DOCUMENT_NODE) on('keydown', input.onkey)
+}
+
+/** Does what a key is for, unless it's meant for something else, like a field, a menu or a dialog. */
+export function press(e: KeyboardEvent, keys: Record<string, () => void>) {
+  const isEscape = e.key === 'Escape'
+  const isIn = (selector: string) => !!(e.target as Element).closest?.(selector)
+  if (e.ctrlKey || e.metaKey || e.altKey || isIn('[role=dialog], [role=menu]')) return
+  // A tooltip takes Escape for itself, but it's still meant for the panel or the focus mode below it.
+  if (!isEscape && (e.defaultPrevented || isIn('input, select'))) return
+  if (e.key === ' ' && isIn('button, a, summary')) return
+  const action = keys[e.key === ' ' && e.shiftKey ? 'Shift ' : e.key]
+  if (!action) return
+  e.preventDefault()
+  action()
 }
 
 /**

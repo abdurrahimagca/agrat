@@ -23,9 +23,12 @@ export const BUILT_IN: Theme[] = [
   theme('black', 'Black', '#000000', '#a3a39c', '#7f9fca'),
 ]
 
-/** The chosen theme. "auto" is Paper or Night, like the rest of the app. */
+/** Paper or Night, like the rest of the app. */
+export const autoTheme = (prefersDark: boolean): Theme => (prefersDark ? NIGHT : PAPER)
+
+/** The chosen theme. "auto" isn't in the list, and neither is a theme that was deleted. */
 export function currentTheme({ theme, themes }: Required<ReaderSettings>, prefersDark: boolean): Theme {
-  return [...BUILT_IN, ...themes].find((t) => t.id === theme) ?? (prefersDark ? NIGHT : PAPER)
+  return [...BUILT_IN, ...themes].find((t) => t.id === theme) ?? autoTheme(prefersDark)
 }
 
 /** Whether a theme's background is dark, so scrollbars and form controls can match. */

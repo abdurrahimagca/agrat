@@ -1,9 +1,12 @@
-<!-- An image that starts with all of it in view. Zoom with the buttons, a pinch, or Ctrl or ⌘ and the wheel. -->
+<!-- An image that starts with all of it in view. Zoom with the bar at the bottom, a pinch, or Ctrl or ⌘ and the wheel. -->
 <script lang="ts">
-  import { tick } from 'svelte'
+  import { onMount, tick } from 'svelte'
   import { contentUrl, type Item } from '../api'
   import Message from '../Message.svelte'
+  import { listen } from '../reader/input'
   import Zoom, { clampZoom } from '../ui/Zoom.svelte'
+  import { Controls } from './controls.svelte'
+  import FloatingBar from './FloatingBar.svelte'
   import Frame from './Frame.svelte'
 
   let { file }: { file: Item } = $props()
@@ -12,6 +15,16 @@
   let fullWidth = $state(0) // The image's real width, once it has loaded.
   let zoom = $state(1)
   let failed = $state(false)
+  const controls = new Controls()
+
+  onMount(() =>
+    listen(canvas, canvas, {
+      ontap: (_, byTouch) => byTouch && (controls.tapped = !controls.tapped),
+      onpointer: (y, byTouch) => byTouch || controls.point(y, canvas.clientHeight),
+      onkey: () => {},
+      onwheel: () => {},
+    }),
+  )
 
   /** Shrinks a large image to fit. A small one keeps its real size. */
   function onload(e: Event) {
@@ -38,28 +51,33 @@
   }
 </script>
 
-<Frame {file}>
-  {#snippet tools()}
-    {#if !failed}<Zoom {zoom} onzoom={zoomTo} />{/if}
-  {/snippet}
+<Frame {file} {controls}>
   {#if failed}
     <Message text="Can't show this image" />
   {:else}
-    <div class="canvas" bind:this={canvas} {onwheel}>
-      <img
-        src={contentUrl(file.id)}
-        alt={file.name}
-        hidden={!fullWidth}
-        style:width="{fullWidth * zoom}px"
-        {onload}
-        onerror={() => (failed = true)}
-      />
+    <div class="image" role="presentation" onpointerleave={() => (controls.atBottom = false)}>
+      <div class="canvas" bind:this={canvas} {onwheel}>
+        <img
+          src={contentUrl(file.id)}
+          alt={file.name}
+          hidden={!fullWidth}
+          style:width="{fullWidth * zoom}px"
+          {onload}
+          onerror={() => (failed = true)}
+        />
+      </div>
+      <FloatingBar {controls}><Zoom {zoom} onzoom={zoomTo} /></FloatingBar>
     </div>
   {/if}
 </Frame>
 
 <style>
+  .image {
+    position: relative;
+    min-height: 0;
+  }
   .canvas {
+    height: 100%;
     display: flex;
     overflow: auto;
     background: var(--canvas);

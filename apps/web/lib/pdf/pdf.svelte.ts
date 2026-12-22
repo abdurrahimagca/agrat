@@ -14,12 +14,13 @@ import {
 import 'pdfjs-dist/legacy/web/pdf_viewer.css'
 import { contentUrl, type Item } from '../api'
 import { outlineOf, type Heading } from './outline'
-import { Scans } from './scans.svelte'
 
 pdfjs.GlobalWorkerOptions.workerSrc = worker
 
 const CHUNK = 2 ** 19 // How much is downloaded at once. Smaller pieces mean more round trips.
 const LARGEST_PAGE = 2 ** 24 // In pixels. Zoomed in further than this, only the visible part gets sharp.
+
+export type Fit = 'page-width' | 'page-fit'
 
 const dataUrl = (folder: string) => new URL(`/pdfjs/${folder}/`, location.origin).href
 
@@ -31,14 +32,14 @@ export class Pdf {
   page = $state(1)
   pageCount = $state(0)
   zoom = $state(1)
+  /** What the pages are fitted to, until they're zoomed. */
+  fitted = $state<Fit | null>(null)
   outline = $state.raw<Heading[]>([])
   matches = $state.raw({ current: 0, total: 0 })
   /** Whether a search is still looking for its first match. */
   searching = $state(false)
   /** Set while the file waits for its password. */
   password = $state<'needed' | 'wrong' | null>(null)
-
-  readonly scans: Scans
 
   readonly #events = new EventBus()
   readonly #links = new PDFLinkService({ eventBus: this.#events, externalLinkTarget: LinkTarget.BLANK })
@@ -52,7 +53,6 @@ export class Pdf {
     private readonly container: HTMLDivElement,
     file: Item,
   ) {
-    this.scans = new Scans(file.id, () => this.page)
     this.#viewer = new PDFViewer({
       container,
       eventBus: this.#events,
@@ -80,7 +80,10 @@ export class Pdf {
     }
 
     this.#events.on('pagechanging', ({ pageNumber }: { pageNumber: number }) => (this.page = pageNumber))
-    this.#events.on('scalechanging', ({ scale }: { scale: number }) => (this.zoom = scale))
+    this.#events.on('scalechanging', ({ scale, presetValue }: { scale: number; presetValue?: string }) => {
+      this.zoom = scale
+      this.fitted = presetValue === 'page-width' || presetValue === 'page-fit' ? presetValue : null
+    })
     for (const event of ['updatefindmatchescount', 'updatefindcontrolstate']) {
       this.#events.on(event, (e: { matchesCount: Pdf['matches'] }) => (this.matches = e.matchesCount))
     }
@@ -91,7 +94,6 @@ export class Pdf {
   /** Opens the file at the given place. Calls onmove with every new one. */
   async open(place: string | null, onmove: (place: string) => void) {
     const document = await this.#loading.promise
-    this.scans.attach(document)
     const ready = new Promise((resolve) => this.#events.on('pagesinit', resolve, { once: true }))
     this.#viewer.setDocument(document)
     this.#links.setDocument(document)
@@ -108,7 +110,6 @@ export class Pdf {
 
   close() {
     this.#closed.abort()
-    this.scans.stop()
     this.#viewer.cleanup()
     this.#loading.destroy()
   }
@@ -137,7 +138,7 @@ export class Pdf {
     this.fit(inPages ? 'page-fit' : 'auto')
   }
 
-  fit(size: 'auto' | 'page-width' | 'page-fit') {
+  fit(size: Fit | 'auto') {
     this.#viewer.currentScaleValue = size
   }
 

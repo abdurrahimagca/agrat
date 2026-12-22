@@ -1,6 +1,6 @@
 import { MediaQuery } from 'svelte/reactivity'
 import { api, type ReaderSettings } from '../api'
-import { currentTheme } from './themes'
+import { autoTheme, currentTheme } from './themes'
 
 const DEFAULTS: Required<ReaderSettings> = {
   theme: 'auto',
@@ -31,6 +31,8 @@ const SAVE_DELAY = 1000
 class Settings {
   current = $state(DEFAULTS)
   readonly #prefersDark = new MediaQuery('prefers-color-scheme: dark')
+  /** What the "auto" theme is right now. */
+  readonly autoTheme = $derived(autoTheme(this.#prefersDark.current))
   readonly theme = $derived(currentTheme(this.current, this.#prefersDark.current))
   #saving?: ReturnType<typeof setTimeout>
 
@@ -45,11 +47,6 @@ class Settings {
       // If this fails, the next change saves everything again.
       api.me['reader-settings'].$put({ json: this.current }).catch(() => {})
     }, SAVE_DELAY)
-  }
-
-  /** Back to the defaults, but keeps the themes you made. */
-  reset() {
-    this.set({ ...DEFAULTS, themes: this.current.themes })
   }
 }
 

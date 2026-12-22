@@ -5,7 +5,7 @@
   import { IMAGES } from '../formats'
   import { getItems } from '../library'
   import IconButton from '../ui/IconButton.svelte'
-  import Menu from '../ui/Menu.svelte'
+  import Select from '../ui/Select.svelte'
 
   let { theme, onchange, ondelete }: { theme: Theme; onchange: (theme: Theme) => void; ondelete: () => void } = $props()
 
@@ -16,7 +16,6 @@
     { value: NONE, label: 'None' },
     ...images.map(({ id, name }) => ({ value: id, label: name })),
   ])
-  const picture = $derived(choices.find((c) => c.value === theme.image_id)?.label ?? 'None')
 
   const colors = [
     { key: 'background', label: 'Background' },
@@ -46,22 +45,18 @@
       <input type="color" value={theme[key]} oninput={(e) => onchange({ ...theme, [key]: e.currentTarget.value })} />
     </label>
   {/each}
-  <div class="row">
-    Picture
-    <Menu
-      label={picture}
-      {choices}
-      chosen={theme.image_id ?? NONE}
-      onchoose={(id) => onchange({ ...theme, image_id: id === NONE ? null : id })}
-    />
-  </div>
+  <Select
+    label="Picture"
+    options={choices}
+    value={theme.image_id ?? NONE}
+    onchange={(id) => onchange({ ...theme, image_id: id === NONE ? null : id })}
+  />
 </div>
 
 <style>
   .editor {
     display: grid;
     gap: var(--s-2);
-    padding-top: var(--s-4);
   }
   .row {
     display: flex;

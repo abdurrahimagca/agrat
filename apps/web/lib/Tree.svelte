@@ -1,92 +1,69 @@
-<!-- The children of one folder, or the top level. Each open folder renders another Tree inside it. -->
+<!-- What's in one folder, or at the top of an area. Each open folder renders another Tree inside it. -->
 <script lang="ts">
   import type { Item } from './api'
   import { dropZone } from './drop'
+  import FolderRow from './FolderRow.svelte'
+  import { titleOf } from './formats'
+  import { sidebar } from './sidebar.svelte'
   import Tree from './Tree.svelte'
 
   let {
     items,
     parentId = null,
-    selectedId,
-    onselect,
+    openId,
+    onopen,
     ondrop,
   }: {
     items: Item[]
     parentId?: string | null
-    selectedId?: string
-    onselect: (item: Item) => void
+    /** The open file. */
+    openId?: string
+    onopen: (item: Item) => void
     ondrop: (files: File[], folderId: string) => void
   } = $props()
 
-  const children = $derived(items.filter((i) => i.parent_id === parentId))
-  let collapsed = $state<Record<string, boolean>>({})
-
-  const isFolder = (item: Item) => item.kind === 'folder'
-  const isOpen = (item: Item) => isFolder(item) && !collapsed[item.id]
-
-  /** Clicking a folder that's already selected opens or closes it. */
-  function click(item: Item) {
-    if (isFolder(item) && item.id === selectedId) collapsed[item.id] = isOpen(item)
-    onselect(item)
-  }
+  const inside = (id: string | null) => items.filter((i) => i.parent_id === id)
 </script>
 
-{#if children.length}
-  <ul class="tree" role={parentId ? 'group' : 'tree'}>
-    {#each children as item (item.id)}
-      <li
-        role="treeitem"
-        aria-selected={item.id === selectedId}
-        aria-expanded={isFolder(item) ? isOpen(item) : undefined}
-        {@attach isFolder(item) && dropZone((files) => ondrop(files, item.id))}
-      >
-        <button class={['row', { active: item.id === selectedId }]} onclick={() => click(item)}>{item.name}</button>
-        {#if isOpen(item)}
-          <Tree {items} parentId={item.id} {selectedId} {onselect} {ondrop} />
+<ul>
+  {#each inside(parentId) as item (item.id)}
+    {#if item.kind === 'folder'}
+      <li {@attach dropZone((files) => ondrop(files, item.id))}>
+        <FolderRow id={item.id} name={item.name} count={inside(item.id).length} />
+        {#if sidebar.isOpen(item.id)}
+          <Tree {items} parentId={item.id} {openId} {onopen} {ondrop} />
         {/if}
       </li>
-    {/each}
-  </ul>
-{/if}
+    {:else}
+      <li>
+        <button class="tree-row" title={item.name} aria-current={item.id === openId || undefined} onclick={() => onopen(item)}>
+          <span class="cut">{titleOf(item.name)}</span>
+        </button>
+      </li>
+    {/if}
+  {/each}
+</ul>
 
 <style>
-  .tree {
-    list-style: none;
-    border-left: var(--border) solid var(--rule);
-    margin-left: var(--s-3);
-  }
-  li {
+  ul {
     position: relative;
-    padding-left: var(--s-5);
+    list-style: none;
+    padding-left: var(--s-4);
   }
-  li::before {
+  /* The guide, below the middle of the folder's chevron. */
+  ul::before {
     content: '';
     position: absolute;
-    left: 0;
-    top: calc(var(--control-h) / 2);
-    width: var(--s-3);
-    border-top: var(--border) solid var(--rule);
+    inset-block: 0;
+    left: var(--s-3);
+    border-left: var(--border) solid var(--rule);
   }
-  .row {
-    display: block;
-    width: 100%;
-    min-height: var(--control-h);
-    padding: 0 var(--s-2);
-    border: 0;
-    border-radius: var(--radius);
-    background: none;
-    text-align: left;
-    cursor: pointer;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+  button {
+    /* As far in as the name of a folder, past its chevron. */
+    padding: 0 var(--s-2) 0 calc(var(--s-1) + var(--icon-small) + var(--s-2));
   }
-  .row:hover {
-    background: var(--paper);
-  }
-  .row.active {
+  [aria-current] {
+    background: var(--active);
     font-weight: var(--weight-semibold);
-    text-decoration: underline;
-    text-underline-offset: var(--s-1);
   }
 </style>

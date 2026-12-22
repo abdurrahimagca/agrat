@@ -1,16 +1,17 @@
-<!-- A button for each space, and one to create another. -->
+<!-- The menu that switches between spaces and creates new ones. -->
 <script lang="ts">
   import type { Space } from './api'
   import NameInput from './NameInput.svelte'
+  import Menu from './ui/Menu.svelte'
 
   let {
     spaces,
-    openId,
+    open,
     onopen,
     oncreate,
   }: {
     spaces: Space[]
-    openId: string
+    open: Space
     onopen: (id: string) => void
     oncreate: (name: string) => Promise<void>
   } = $props()
@@ -19,21 +20,15 @@
 </script>
 
 <nav aria-label="Spaces">
-  {#each spaces as space (space.id)}
-    <button class="btn" aria-pressed={space.id === openId} onclick={() => onopen(space.id)}>{space.name}</button>
-  {/each}
-
   {#if creating}
     <NameInput label="Space name" onsave={oncreate} onclose={() => (creating = false)} />
   {:else}
-    <button class="btn" aria-label="New space" onclick={() => (creating = true)}>+</button>
+    <Menu
+      label={open.name}
+      choices={spaces.map((space) => ({ value: space.id, label: space.name }))}
+      chosen={open.id}
+      onchoose={onopen}
+      actions={[{ label: 'New space', onselect: () => (creating = true) }]}
+    />
   {/if}
 </nav>
-
-<style>
-  nav {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--s-1);
-  }
-</style>

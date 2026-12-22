@@ -16,7 +16,7 @@
   let selected = $state<Item | null>(null)
   let loadFailed = $state(false)
 
-  const space = $derived(spaces.find((s) => s.id === spaceId))
+  const space = $derived(spaces.find((s) => s.id === spaceId)!)
 
   /** The space that was open last time, or the first one. Everyone has at least one. */
   function lastSpaceId() {
@@ -63,7 +63,7 @@
 
 <div class="library">
   <aside>
-    <Spaces {spaces} openId={spaceId} onopen={openSpace} oncreate={createSpace} />
+    <Spaces {spaces} open={space} onopen={openSpace} oncreate={createSpace} />
 
     {#if loadFailed}
       <Message text="Can't load this space" onretry={() => loadItems(spaceId)} />
@@ -88,7 +88,7 @@
   </aside>
 
   <main>
-    <h2>{selected?.name ?? space?.name}</h2>
+    <h2>{selected?.name ?? space.name}</h2>
   </main>
 </div>
 
@@ -100,6 +100,7 @@
   }
   aside {
     display: grid;
+    grid-template-columns: minmax(0, 1fr); /* Long names are cut off instead of widening the sidebar. */
     align-content: start;
     gap: var(--s-6);
     padding: var(--s-5);

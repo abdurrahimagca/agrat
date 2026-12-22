@@ -48,5 +48,5 @@
   {@attach (input) => input.focus()}
 />
 {#if failed}
-  <p role="alert">Couldn't save. Press Enter to try again</p>
+  <p role="alert">Couldn't save</p>
 {/if}

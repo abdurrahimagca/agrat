@@ -7,7 +7,7 @@ _Draft v0, 2026-12-20._
 | Area | Decision |
 |---|---|
 | Language | TypeScript for the web app, Worker and CLI |
-| UI | Svelte 5 for the web app |
+| UI | Svelte 5 for the web app, with [Bits UI](https://bits-ui.com) for the behaviour of menus, dialogs and similar controls |
 | Backend | One Cloudflare Worker (Hono) on a personal account. See [API](#api) |
 | Auth | Cloudflare Access in front of the app. The Worker trusts only verified Access JWTs |
 | Users | Multi-user from day one. Each person has a private library |
@@ -68,13 +68,16 @@ The web app is a few small Svelte components in `apps/web`:
 ```
 App.svelte           finds out who is signed in
 lib/Library.svelte   the main screen, and the only component that loads or creates anything besides App
-lib/Spaces.svelte    the space buttons
+lib/Spaces.svelte    the menu that switches spaces
 lib/Section.svelte   Inbox or Library: title, create button, tree
 lib/Tree.svelte      one level of the file tree
 lib/NameInput.svelte asks for the name of something new
 lib/Message.svelte   a centered message with Retry
+lib/ui/              reusable controls built on Bits UI and styled with our tokens, such as Menu.svelte
 app.css              styles shared by every component, such as .btn and .field
 ```
+
+Only `lib/ui/` imports Bits UI. Everything else uses the finished controls, so screens need little CSS of their own.
 
 To add a feature: make a folder with `schemas.ts`, `service.ts`, `routes.ts` and a test, mount its routes in `index.ts`, then run `bun run openapi` and commit the result.
 

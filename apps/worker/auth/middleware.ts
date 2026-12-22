@@ -1,39 +1,48 @@
-import type { MiddlewareHandler } from 'hono'
-import type { AppContext } from '../env'
+import type { Context, MiddlewareHandler } from 'hono'
 import { database } from '../db'
+import type { AppContext } from '../env'
+import { Failure } from '../lib/errors'
+import { accessKeys, verifyAccessJwt } from './access'
 import { findOrCreateUser, type Identity } from './users'
-import { accessConfig, verifyAccessJwt } from './access'
 
-const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1'])
+const LOCAL_HOSTS = ['localhost', '127.0.0.1']
 
-/** Resolves the signed-in user or answers 401. Every /api route goes through this. */
+/** Finds out who is signed in, or answers 401. Every /api route goes through this. */
 export const requireUser: MiddlewareHandler<AppContext> = async (c, next) => {
-  const env = c.env
-  let ident: Identity
-
-  const isLocalDev =
-    env.ENVIRONMENT === 'development' && !!env.DEV_USER_EMAIL && LOCAL_HOSTS.has(new URL(c.req.url).hostname)
-
-  if (isLocalDev) {
-    const email = env.DEV_USER_EMAIL!.toLowerCase()
-    ident = { provider: 'dev', subject: email, email, emailVerified: true }
-  } else {
-    if (!env.ACCESS_TEAM_DOMAIN || !env.ACCESS_AUD) return c.json({ error: 'auth_not_configured' }, 500)
-    const token = c.req.header('cf-access-jwt-assertion')
-    if (!token) return c.json({ error: 'unauthorized' }, 401)
-    let access
-    try {
-      access = await verifyAccessJwt(token, accessConfig(env.ACCESS_TEAM_DOMAIN, env.ACCESS_AUD))
-    } catch {
-      return c.json({ error: 'unauthorized' }, 401)
-    }
-    // Service tokens only get through the door; the user comes from an API token (CLI feature).
-    if (access.type === 'service') return c.json({ error: 'api_token_required' }, 401)
-    ident = { provider: 'cf_access', subject: access.subject, email: access.email, emailVerified: true }
-  }
-
-  const db = database(env.DB)
+  const identity = isLocalDev(c) ? devIdentity(c) : await accessIdentity(c)
+  const db = database(c.env.DB)
   c.set('db', db)
-  c.set('user', await findOrCreateUser(db, ident))
+  c.set('user', await findOrCreateUser(db, identity))
   await next()
+}
+
+/** ENVIRONMENT is only set in .dev.vars. The hostname check is a second lock in case it ever gets deployed. */
+function isLocalDev(c: Context<AppContext>) {
+  return c.env.ENVIRONMENT === 'development' && LOCAL_HOSTS.includes(new URL(c.req.url).hostname)
+}
+
+/** Local development has no Cloudflare Access, so everyone is DEV_USER_EMAIL. */
+function devIdentity(c: Context<AppContext>): Identity {
+  if (!c.env.DEV_USER_EMAIL) throw new Failure(500, 'auth_not_configured')
+  const email = c.env.DEV_USER_EMAIL.toLowerCase()
+  return { provider: 'dev', subject: email, email, emailVerified: true }
+}
+
+/** The person Cloudflare Access signed in. */
+async function accessIdentity(c: Context<AppContext>): Promise<Identity> {
+  const { ACCESS_TEAM_DOMAIN: teamDomain, ACCESS_AUD: aud } = c.env
+  if (!teamDomain || !aud) throw new Failure(500, 'auth_not_configured')
+
+  const token = c.req.header('cf-access-jwt-assertion')
+  if (!token) throw new Failure(401, 'unauthorized')
+
+  // If the keys can't be fetched, that's our problem and a 500. Only a bad token is a 401.
+  const keys = await accessKeys(teamDomain)
+  const access = await verifyAccessJwt(token, { teamDomain, aud, keys }).catch(() => {
+    throw new Failure(401, 'unauthorized')
+  })
+
+  // Service tokens only get through the door. The user will come from an API token (CLI feature).
+  if (access.type === 'service') throw new Failure(401, 'api_token_required')
+  return { provider: 'cf_access', subject: access.subject, email: access.email, emailVerified: true }
 }

@@ -71,6 +71,7 @@ The 4px base gives `--s-1` to `--s-9`: `4, 8, 12, 16, 24, 32, 40, 48, 64`. Nothi
 See them in [`design/system.html`](design/system.html).
 
 - **Button**: primary (ink fill), outline, plain, focus and disabled. 16px text, 40px minimum height, `--s-4` horizontal padding.
+- **Menu**: a semibold button with a chevron that opens a list on `--sheet` with a 1px `--rule` border. The chosen item has a check mark, and actions sit below a rule.
 - **Toolbar**: a row of plain buttons. The active one is pressed (ink fill).
 - **Title**: an h2 with metadata such as `5 / 10` right-aligned on the same baseline.
 - **Tree**: 16px items with 1px `--rule` guides. The active item is semibold and underlined.

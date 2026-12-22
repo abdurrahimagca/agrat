@@ -19,6 +19,7 @@
     display: flex;
     align-items: center;
     width: fit-content;
+    max-width: calc(100% - 2 * var(--s-4));
     height: var(--s-7);
     margin-inline: auto;
     padding: 0 var(--s-1);

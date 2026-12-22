@@ -12,7 +12,8 @@
 
   function status(upload: Upload) {
     if (upload.state === 'too large') return 'Too large'
-    if (upload.state === 'stopped') return `Stopped at ${percent(upload)}`
+    // Everything arrived, but the server didn't take it.
+    if (upload.state === 'stopped') return upload.sent < 1 ? `Stopped at ${percent(upload)}` : "Couldn't save"
     if (upload.state === 'waiting') return 'Waiting'
     return upload.sent < 1 ? percent(upload) : 'Saving'
   }

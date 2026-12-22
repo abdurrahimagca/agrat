@@ -45,7 +45,7 @@
     display: flex;
     align-items: center;
     width: var(--bar-w);
-    max-width: 100%;
+    min-width: 0; /* Shrinks with the bar on small screens. */
     padding-left: var(--s-3);
   }
   input {

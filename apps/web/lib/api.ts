@@ -2,7 +2,7 @@
 import { hc, type ClientResponse } from 'hono/client'
 import type { AppType, ErrorCode } from '@agrat/worker/api'
 
-export type { Item, NewItem, Space } from '@agrat/worker/api'
+export type { Destination, Item, NewItem, Space } from '@agrat/worker/api'
 
 export class ApiError extends Error {
   constructor(
@@ -14,6 +14,9 @@ export class ApiError extends Error {
 }
 
 export const api = hc<AppType>(location.origin).api
+
+/** The address of a file's bytes, for an <img>, a viewer or a download link. */
+export const contentUrl = (itemId: string) => api.items[':itemId'].content.$url({ param: { itemId } }).href
 
 /** Awaits a request and returns its JSON body, or throws ApiError with the server's error code. */
 export async function call<T>(request: Promise<ClientResponse<T>>): Promise<T> {

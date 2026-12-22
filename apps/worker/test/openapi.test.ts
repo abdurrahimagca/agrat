@@ -7,7 +7,14 @@ const alice = as('alice@example.com')
 test('the OpenAPI document covers every route', async () => {
   const res = await alice['openapi.json'].$get()
   const spec = (await res.json()) as { paths: Record<string, Record<string, unknown>> }
-  expect(Object.keys(spec.paths).sort()).toEqual(['/items', '/me', '/spaces', '/spaces/{spaceId}/items'])
+  expect(Object.keys(spec.paths).sort()).toEqual([
+    '/files',
+    '/items',
+    '/items/{itemId}/content',
+    '/me',
+    '/spaces',
+    '/spaces/{spaceId}/items',
+  ])
 })
 
 test('openapi.json is up to date (run bun run openapi in apps/worker)', async () => {

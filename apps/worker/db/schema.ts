@@ -122,7 +122,6 @@ export const itemVersions = sqliteTable(
       .references(() => items.id),
     r2_key: text().notNull(),
     size: integer().notNull(),
-    sha256: text().notNull(),
     created_at: integer().notNull(),
   },
   (t) => [index('item_versions_item').on(t.item_id, t.created_at)],

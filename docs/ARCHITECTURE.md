@@ -44,10 +44,11 @@ apps/worker/
   account/     GET /me
   spaces/      spaces
   items/       the file tree
+  files/       uploading files, and serving their bytes
   test/        cross-cutting tests: schema drift, OpenAPI, the test client
 ```
 
-A feature folder has the same four files:
+A feature folder has the same four files. (`files/` splits its service in two: `upload.ts` and `content.ts`.)
 
 - **`schemas.ts`:** zod schemas for its inputs and responses, derived from the tables with drizzle-zod (`createSelectSchema(items).pick(...)`). They validate requests, type what the service returns, and generate the OpenAPI document. Each schema and its type share a name: `export type Item = z.output<typeof Item>`.
 - **`service.ts`:** what the feature does, as named functions that take the database and return schema types. Features call each other's services, never each other's routes.
@@ -69,11 +70,15 @@ The web app is a few small Svelte components in `apps/web`:
 App.svelte           finds out who is signed in
 lib/Library.svelte   the main screen, and the only component that loads or creates anything besides App
 lib/Spaces.svelte    the menu that switches spaces
-lib/Section.svelte   Inbox or Library: title, create button, tree
+lib/Section.svelte   Inbox or Library: title, buttons to add things, tree
 lib/Tree.svelte      one level of the file tree
 lib/NameInput.svelte asks for the name of something new
 lib/Message.svelte   a centered message with Retry
-lib/ui/              reusable controls built on Bits UI and styled with our tokens, such as Menu.svelte
+lib/FileView.svelte  an opened file: name, download link and the viewer for its format
+lib/viewers/         one component per kind of file
+lib/uploads.svelte.ts the files being uploaded; upload.ts sends one, UploadList.svelte shows them
+lib/drop.ts          lets files be dropped on an element
+lib/ui/              reusable controls styled with our tokens, such as Menu.svelte (built on Bits UI) and Zoom.svelte
 app.css              styles shared by every component, such as .btn and .field
 ```
 
@@ -101,6 +106,8 @@ The schema lives in [`apps/worker/db/schema.ts`](../apps/worker/db/schema.ts). M
 - **Users vs identities:** `users` holds the person and `identities` holds their login methods (`cf_access` today, `google`/`github`/`email` later). Moving from Access to public accounts adds identity rows, and data stays on the same user id.
 - **Account linking:** a new login only links to an existing user through a *verified* email.
 - **`api_tokens`:** our own tokens for the CLI, MCP and native apps, so they survive the move away from Access.
+- **Uploads:** `POST /files` takes a file as the request body, with its name and destination in the query. The Worker streams it to R2, then creates the item with its first version. Files can be up to 100 MB, which is Cloudflare's request limit on the Free plan. Larger ones would need signed R2 URLs.
+- **File types:** a file's content type comes from its extension (`files/formats.ts`), never from the uploader. Files are served as downloads with a sandboxing `Content-Security-Policy`, so an uploaded page can't run as part of the app.
 - **R2 keys:** `u/<user_id>/<item_id>/<version_id>`. Objects are never overwritten. Every save of an editable file (Markdown, CSV) is a new `item_versions` row.
 - **Anchors** store several selectors so they survive reflow: position, a text quote with prefix and suffix, and a structural path.
 - **Ownership:** every query is scoped by `user_id`.
@@ -129,7 +136,7 @@ PDF and EPUB rendering are the core of the app. Rules for both:
 - **Keep the main thread free.** pdf.js parses in its web worker. Text and annotation layers are built only for visible pages, after the canvas is painted.
 - **Stream, don't download.** The Worker serves files from R2 with HTTP `Range` support, so pdf.js loads only the bytes for the pages on screen. The first page should appear before the whole file has arrived.
 - **Sharp but bounded.** Canvases render at `devicePixelRatio`, capped by a pixel budget, so zooming doesn't run out of memory on Android. Re-rendering during pinch-zoom is debounced. A CSS transform covers the gap.
-- **Cache.** Recently rendered pages are kept as `ImageBitmap`s in a small LRU cache. Native apps keep downloaded files on disk, keyed by `sha256`, so reopening a file costs no network.
+- **Cache.** Recently rendered pages are kept as `ImageBitmap`s in a small LRU cache. Native apps keep downloaded files on disk, keyed by version id, so reopening a file costs no network.
 - **EPUB:** foliate-js, which loads one section at a time and paginates with CSS columns. The highlight follows the text when the font size changes.
 - **Budgets** (checked on a mid-range Android phone): first page under 1s on a warm cache, scrolling at 60fps, and memory under 300MB for a 500-page PDF.
 

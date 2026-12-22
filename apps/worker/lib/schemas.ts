@@ -14,6 +14,7 @@ export const ErrorCode = z.enum([
   'invalid_query',
   'invalid_path',
   'invalid_parent',
+  'invalid_range',
   'unauthorized',
   'api_token_required',
   'auth_not_configured',

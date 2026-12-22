@@ -1,6 +1,7 @@
 <!-- The children of one folder, or the top level. Each open folder renders another Tree inside it. -->
 <script lang="ts">
   import type { Item } from './api'
+  import { dropZone } from './drop'
   import Tree from './Tree.svelte'
 
   let {
@@ -8,11 +9,13 @@
     parentId = null,
     selectedId,
     onselect,
+    ondrop,
   }: {
     items: Item[]
     parentId?: string | null
     selectedId?: string
     onselect: (item: Item) => void
+    ondrop: (files: File[], folderId: string) => void
   } = $props()
 
   const children = $derived(items.filter((i) => i.parent_id === parentId))
@@ -31,10 +34,15 @@
 {#if children.length}
   <ul class="tree" role={parentId ? 'group' : 'tree'}>
     {#each children as item (item.id)}
-      <li role="treeitem" aria-selected={item.id === selectedId} aria-expanded={isFolder(item) ? isOpen(item) : undefined}>
+      <li
+        role="treeitem"
+        aria-selected={item.id === selectedId}
+        aria-expanded={isFolder(item) ? isOpen(item) : undefined}
+        {@attach isFolder(item) && dropZone((files) => ondrop(files, item.id))}
+      >
         <button class={['row', { active: item.id === selectedId }]} onclick={() => click(item)}>{item.name}</button>
         {#if isOpen(item)}
-          <Tree {items} parentId={item.id} {selectedId} {onselect} />
+          <Tree {items} parentId={item.id} {selectedId} {onselect} {ondrop} />
         {/if}
       </li>
     {/each}

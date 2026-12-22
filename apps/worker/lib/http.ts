@@ -24,21 +24,30 @@ export const input = <Target extends keyof typeof invalidCodes, Schema extends S
 const pathOf = (issue: StandardSchemaV1.Issue) =>
   (issue.path ?? []).map((part) => String(typeof part === 'object' ? part.key : part)).join('.')
 
-type JsonResponse = {
+type DocResponse = {
   description: string
-  content: Record<string, { schema: ReturnType<typeof resolver> }>
+  content?: Record<string, { schema: ReturnType<typeof resolver> | { type: 'string'; format: 'binary' } }>
 }
 
 /** A JSON response, for doc(). */
-export const json = (schema: StandardSchemaV1, description: string): JsonResponse => ({
+export const json = (schema: StandardSchemaV1, description: string): DocResponse => ({
   description,
   content: { 'application/json': { schema: resolver(schema) } },
 })
+
+const bytes = { 'application/octet-stream': { schema: { type: 'string', format: 'binary' } } } as const
+
+/** A response with the bytes of a file, for doc(). */
+export const binary = (description: string): DocResponse => ({ description, content: bytes })
+
+/** A response without a body, for doc(). */
+export const empty = (description: string): DocResponse => ({ description })
 
 const notSignedIn = json(Problem, 'Not signed in')
 const errorResponses = {
   404: json(Problem, 'Not found, or not yours'),
   409: json(Problem, 'Conflicts with the current state'),
+  416: json(Problem, 'The range is outside the file'),
 }
 
 /** Describes a route for OpenAPI. input() adds the request schemas, and the generator adds the 400 response. */
@@ -47,7 +56,9 @@ export const doc = (route: {
   id: string
   summary: string
   tag: string
-  responses: Record<number, JsonResponse>
+  /** Set when the request body is raw bytes. JSON bodies come from input(). */
+  bytesIn?: boolean
+  responses: Record<number, DocResponse>
   /** Which errors it can answer with, besides 400 and 401. */
   errors?: (keyof typeof errorResponses)[]
 }) => {
@@ -56,6 +67,7 @@ export const doc = (route: {
     operationId: route.id,
     summary: route.summary,
     tags: [route.tag],
+    ...(route.bytesIn && { requestBody: { required: true, content: bytes } }),
     responses: { ...route.responses, 401: notSignedIn, ...Object.fromEntries(errors) },
   })
 }

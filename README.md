@@ -4,10 +4,7 @@
 
 Short name: **agrat**.
 
-- [Product doc](docs/PRODUCT.md): what it is, who it's for, scope
-- [Design system](docs/DESIGN.md): type, color, layout, components
-- [Architecture](docs/ARCHITECTURE.md): Worker, auth, storage, data model, sharing
-- [Design tokens](packages/tokens/tokens.css) and the [design system page](docs/design/system.html)
+The product, design and architecture docs are in Notion. The design tokens are in [`packages/tokens/tokens.css`](packages/tokens/tokens.css).
 
 Status: pre-alpha.
 

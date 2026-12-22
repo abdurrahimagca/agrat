@@ -41,7 +41,7 @@
   /* size */
   --control-h: var(--s-7);   /* 40px: minimum height for anything clickable */
   --control-h-large: 44px;   /* the main action, theme swatches */
-  --control-h-small: 36px;   /* only inside the floating bar, see DESIGN.md */
+  --control-h-small: 36px;   /* only inside the floating bar, which covers the text */
   --tile-h: 76px;            /* a choice with a picture */
   --tile-h-large: 112px;     /* the choices in the New dialog */
   --icon: 20px;

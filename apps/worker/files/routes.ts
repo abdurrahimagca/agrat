@@ -3,50 +3,24 @@ import type { AppContext } from '../env'
 import { binary, doc, empty, input, json } from '../lib/http'
 import { Created } from '../lib/schemas'
 import { findFile, serveFile } from './content'
-import { FileParams, NewUpload, StartedUpload, UploadParams } from './schemas'
-import { cancelUpload, completeUpload, startUpload } from './uploads'
+import { FileParams, NewFile } from './schemas'
+import { uploadFile } from './upload'
 
 export const files = new Hono<AppContext>()
   .post(
-    '/uploads',
+    '/files',
     doc({
-      id: 'startUpload',
-      summary: 'Start uploading a file',
+      id: 'uploadFile',
+      summary: 'Upload a file of up to 100 MB',
       tag: 'files',
-      responses: { 201: json(StartedUpload, 'PUT the file to the URL next, then complete it') },
-      errors: [404, 413],
-    }),
-    input('json', NewUpload),
-    async (c) => c.json(await startUpload(c.var.db, c.env, c.var.user.id, c.req.valid('json')), 201),
-  )
-  .post(
-    '/uploads/:uploadId/complete',
-    doc({
-      id: 'completeUpload',
-      summary: 'Finish an upload and create the item',
-      tag: 'files',
+      bytesIn: true,
       responses: { 201: json(Created, 'The new item') },
-      errors: [404, 409],
-    }),
-    input('param', UploadParams),
-    async (c) => {
-      const { uploadId } = c.req.valid('param')
-      return c.json(await completeUpload(c.var.db, c.env.FILES, c.var.user.id, uploadId), 201)
-    },
-  )
-  .delete(
-    '/uploads/:uploadId',
-    doc({
-      id: 'cancelUpload',
-      summary: 'Cancel an upload',
-      tag: 'files',
-      responses: { 204: empty('Cancelled') },
       errors: [404],
     }),
-    input('param', UploadParams),
+    input('query', NewFile),
     async (c) => {
-      await cancelUpload(c.var.db, c.env.FILES, c.var.user.id, c.req.valid('param').uploadId)
-      return c.body(null, 204)
+      const file = c.req.valid('query')
+      return c.json(await uploadFile(c.var.db, c.env.FILES, c.var.user.id, file, c.req.raw.body), 201)
     },
   )
   .get(

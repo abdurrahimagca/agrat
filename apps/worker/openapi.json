@@ -80,8 +80,6 @@
               "invalid_path",
               "invalid_parent",
               "invalid_range",
-              "too_large",
-              "upload_incomplete",
               "unauthorized",
               "api_token_required",
               "auth_not_configured",
@@ -473,144 +471,24 @@
         }
       }
     },
-    "/uploads": {
+    "/files": {
       "post": {
-        "operationId": "startUpload",
-        "summary": "Start uploading a file",
+        "operationId": "uploadFile",
+        "summary": "Upload a file of up to 100 MB",
         "tags": [
           "files"
         ],
-        "responses": {
-          "201": {
-            "description": "PUT the file to the URL next, then complete it",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "id": {
-                      "type": "string",
-                      "minLength": 1,
-                      "maxLength": 64
-                    },
-                    "url": {
-                      "type": "string",
-                      "format": "uri",
-                      "description": "PUT the file here within an hour"
-                    }
-                  },
-                  "required": [
-                    "id",
-                    "url"
-                  ],
-                  "additionalProperties": false
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Invalid input. issues lists each failing field",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Not signed in",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Not found, or not yours",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "413": {
-            "description": "Too large",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/octet-stream": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
               }
             }
           }
         },
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "properties": {
-                  "space_id": {
-                    "type": "string",
-                    "minLength": 1,
-                    "maxLength": 64
-                  },
-                  "area": {
-                    "type": "string",
-                    "enum": [
-                      "inbox",
-                      "library"
-                    ]
-                  },
-                  "name": {
-                    "type": "string",
-                    "minLength": 1,
-                    "maxLength": 200
-                  },
-                  "size": {
-                    "type": "integer",
-                    "minimum": 1,
-                    "maximum": 9007199254740991
-                  },
-                  "parent_id": {
-                    "default": null,
-                    "anyOf": [
-                      {
-                        "type": "string",
-                        "minLength": 1,
-                        "maxLength": 64
-                      },
-                      {
-                        "type": "null"
-                      }
-                    ]
-                  }
-                },
-                "required": [
-                  "space_id",
-                  "area",
-                  "name",
-                  "size"
-                ]
-              }
-            }
-          }
-        }
-      }
-    },
-    "/uploads/{uploadId}/complete": {
-      "post": {
-        "operationId": "completeUpload",
-        "summary": "Finish an upload and create the item",
-        "tags": [
-          "files"
-        ],
         "responses": {
           "201": {
             "description": "The new item",
@@ -662,84 +540,57 @@
                 }
               }
             }
-          },
-          "409": {
-            "description": "Conflicts with the current state",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
           }
         },
         "parameters": [
           {
-            "in": "path",
-            "name": "uploadId",
+            "in": "query",
+            "name": "space_id",
             "schema": {
               "type": "string",
               "minLength": 1,
               "maxLength": 64
             },
             "required": true
-          }
-        ]
-      }
-    },
-    "/uploads/{uploadId}": {
-      "delete": {
-        "operationId": "cancelUpload",
-        "summary": "Cancel an upload",
-        "tags": [
-          "files"
-        ],
-        "responses": {
-          "204": {
-            "description": "Cancelled"
           },
-          "400": {
-            "description": "Invalid input. issues lists each failing field",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Not signed in",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Not found, or not yours",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          }
-        },
-        "parameters": [
           {
-            "in": "path",
-            "name": "uploadId",
+            "in": "query",
+            "name": "area",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "inbox",
+                "library"
+              ]
+            },
+            "required": true
+          },
+          {
+            "in": "query",
+            "name": "name",
             "schema": {
               "type": "string",
               "minLength": 1,
-              "maxLength": 64
+              "maxLength": 200
             },
             "required": true
+          },
+          {
+            "in": "query",
+            "name": "parent_id",
+            "schema": {
+              "default": null,
+              "anyOf": [
+                {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 64
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
           }
         ]
       }

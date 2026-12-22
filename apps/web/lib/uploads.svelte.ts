@@ -1,5 +1,5 @@
-import { ApiError, type Destination } from './api'
-import { uploadFile } from './upload'
+import type { Destination } from './api'
+import { MAX_FILE_SIZE, uploadFile } from './upload'
 
 type Upload = { file: File; to: Destination; sent: number; error: string | null }
 
@@ -18,15 +18,18 @@ export class Uploads {
   }
 
   async start(upload: Upload) {
+    if (upload.file.size > MAX_FILE_SIZE) {
+      upload.error = 'Too large'
+      return
+    }
     upload.sent = 0
     upload.error = null
     try {
       await uploadFile(upload.file, upload.to, (sent) => (upload.sent = sent))
       this.dismiss(upload)
       this.onuploaded(upload.to)
-    } catch (err) {
-      const tooLarge = err instanceof ApiError && err.code === 'too_large'
-      upload.error = tooLarge ? 'Too large' : "Couldn't upload"
+    } catch {
+      upload.error = "Couldn't upload"
     }
   }
 

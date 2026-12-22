@@ -29,16 +29,7 @@
     }
   ],
 
-  "r2_buckets": [
-    {
-      "binding": "FILES",
-      "bucket_name": "agrat-files",
-      // Lets wrangler dev accept signed uploads. Not real keys: the same values are in .dev.vars.example.
-      "local_dev": {
-        "experimental_s3_credentials": { "accessKeyId": "local", "secretAccessKey": "local" }
-      }
-    }
-  ],
+  "r2_buckets": [{ "binding": "FILES", "bucket_name": "agrat-files" }],
 
   "vars": {
     // Cloudflare Access team and the AUD tag of the "agrat" Access application. Not secrets.

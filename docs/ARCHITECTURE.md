@@ -48,7 +48,7 @@ apps/worker/
   test/        cross-cutting tests: schema drift, OpenAPI, the test client
 ```
 
-A feature folder has the same four files. (`files/` splits its service into `uploads.ts`, `signing.ts` and `content.ts`.)
+A feature folder has the same four files. (`files/` splits its service in two: `upload.ts` and `content.ts`.)
 
 - **`schemas.ts`:** zod schemas for its inputs and responses, derived from the tables with drizzle-zod (`createSelectSchema(items).pick(...)`). They validate requests, type what the service returns, and generate the OpenAPI document. Each schema and its type share a name: `export type Item = z.output<typeof Item>`.
 - **`service.ts`:** what the feature does, as named functions that take the database and return schema types. Features call each other's services, never each other's routes.
@@ -106,7 +106,7 @@ The schema lives in [`apps/worker/db/schema.ts`](../apps/worker/db/schema.ts). M
 - **Users vs identities:** `users` holds the person and `identities` holds their login methods (`cf_access` today, `google`/`github`/`email` later). Moving from Access to public accounts adds identity rows, and data stays on the same user id.
 - **Account linking:** a new login only links to an existing user through a *verified* email.
 - **`api_tokens`:** our own tokens for the CLI, MCP and native apps, so they survive the move away from Access.
-- **Uploads:** `POST /uploads` answers with a signed R2 URL that works for an hour. The browser sends the file there with one `PUT`, so its bytes never pass through the Worker. `complete` then checks that the whole file arrived and creates the item with its first version. Until then it's a row in `uploads`. One that's never completed is deleted, with its object, when the user starts an upload a day or more later. Files can be up to 1 GiB.
+- **Uploads:** `POST /files` takes a file as the request body, with its name and destination in the query. The Worker streams it to R2, then creates the item with its first version. Files can be up to 100 MB, which is Cloudflare's request limit on the Free plan. Larger ones would need signed R2 URLs.
 - **File types:** a file's content type comes from its extension (`files/formats.ts`), never from the uploader. Files are served as downloads with a sandboxing `Content-Security-Policy`, so an uploaded page can't run as part of the app.
 - **R2 keys:** `u/<user_id>/<item_id>/<version_id>`. Objects are never overwritten. Every save of an editable file (Markdown, CSV) is a new `item_versions` row.
 - **Anchors** store several selectors so they survive reflow: position, a text quote with prefix and suffix, and a structural path.

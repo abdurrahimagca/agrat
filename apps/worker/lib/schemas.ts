@@ -15,8 +15,6 @@ export const ErrorCode = z.enum([
   'invalid_path',
   'invalid_parent',
   'invalid_range',
-  'too_large',
-  'upload_incomplete',
   'unauthorized',
   'api_token_required',
   'auth_not_configured',

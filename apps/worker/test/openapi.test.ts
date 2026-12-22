@@ -8,14 +8,12 @@ test('the OpenAPI document covers every route', async () => {
   const res = await alice['openapi.json'].$get()
   const spec = (await res.json()) as { paths: Record<string, Record<string, unknown>> }
   expect(Object.keys(spec.paths).sort()).toEqual([
+    '/files',
     '/items',
     '/items/{itemId}/content',
     '/me',
     '/spaces',
     '/spaces/{spaceId}/items',
-    '/uploads',
-    '/uploads/{uploadId}',
-    '/uploads/{uploadId}/complete',
   ])
 })
 

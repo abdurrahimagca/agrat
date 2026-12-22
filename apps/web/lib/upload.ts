@@ -1,27 +1,20 @@
-import { api, call, type Destination } from './api'
+import { api, type Destination } from './api'
+
+/** Cloudflare refuses larger requests on its Free plan. */
+export const MAX_FILE_SIZE = 100_000_000
 
 /** Uploads a file. Calls onprogress with how much has been sent, from 0 to 1. */
-export async function uploadFile(file: File, to: Destination, onprogress: (sent: number) => void) {
-  const { id: uploadId, url } = await call(api.uploads.$post({ json: { ...to, name: file.name, size: file.size } }))
-  const upload = api.uploads[':uploadId']
-  try {
-    await put(url, file, onprogress)
-    await call(upload.complete.$post({ param: { uploadId } }))
-  } catch (err) {
-    // If this fails too, the server drops the upload by itself after a day.
-    await upload.$delete({ param: { uploadId } }).catch(() => {})
-    throw err
-  }
-}
+export function uploadFile(file: File, to: Destination, onprogress: (sent: number) => void): Promise<void> {
+  const url = api.files.$url({ query: { ...to, parent_id: to.parent_id ?? undefined, name: file.name } })
 
-/** Sends a file straight to storage. Uses XMLHttpRequest because fetch can't report upload progress. */
-const put = (url: string, file: File, onprogress: (sent: number) => void) =>
-  new Promise<void>((resolve, reject) => {
+  // XMLHttpRequest, because fetch can't report upload progress.
+  return new Promise((resolve, reject) => {
     const request = new XMLHttpRequest()
-    const fail = () => reject(new Error(`storage answered ${request.status || 'nothing'}`))
-    request.upload.onprogress = (event) => onprogress(event.loaded / event.total)
-    request.onload = () => (request.status === 200 ? resolve() : fail())
+    const fail = () => reject(new Error(`upload failed with status ${request.status}`))
+    request.upload.onprogress = (event) => event.lengthComputable && onprogress(event.loaded / event.total)
+    request.onload = () => (request.status === 201 ? resolve() : fail())
     request.onerror = fail
-    request.open('PUT', url)
+    request.open('POST', url)
     request.send(file)
   })
+}

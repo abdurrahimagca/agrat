@@ -127,27 +127,6 @@ export const itemVersions = sqliteTable(
   (t) => [index('item_versions_item').on(t.item_id, t.created_at)],
 )
 
-/** Uploads in progress. When one finishes, its row becomes an item and its first version, with the ids it has here. */
-export const uploads = sqliteTable(
-  'uploads',
-  {
-    id: text().primaryKey(),
-    version_id: text().notNull(),
-    user_id: text()
-      .notNull()
-      .references(() => users.id),
-    space_id: text()
-      .notNull()
-      .references(() => spaces.id),
-    parent_id: text().references(() => items.id),
-    area: text({ enum: areas }).notNull(),
-    name: text().notNull(),
-    size: integer().notNull(),
-    created_at: integer().notNull(),
-  },
-  (t) => [index('uploads_user').on(t.user_id, t.created_at), oneOf(t.area, areas)],
-)
-
 export const collections = sqliteTable(
   'collections',
   {

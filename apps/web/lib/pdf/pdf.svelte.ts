@@ -8,14 +8,12 @@ import {
   PDFFindController,
   PDFLinkService,
   PDFViewer,
-  RenderingStates,
   ScrollMode,
   SpreadMode,
 } from 'pdfjs-dist/legacy/web/pdf_viewer.mjs'
 import 'pdfjs-dist/legacy/web/pdf_viewer.css'
 import { contentUrl, type Item } from '../api'
 import { outlineOf, type Heading } from './outline'
-import { Scans } from './scans.svelte'
 
 pdfjs.GlobalWorkerOptions.workerSrc = worker
 
@@ -43,8 +41,6 @@ export class Pdf {
   /** Set while the file waits for its password. */
   password = $state<'needed' | 'wrong' | null>(null)
 
-  readonly scans: Scans
-
   readonly #events = new EventBus()
   readonly #links = new PDFLinkService({ eventBus: this.#events, externalLinkTarget: LinkTarget.BLANK })
   readonly #finder = new PDFFindController({ eventBus: this.#events, linkService: this.#links })
@@ -57,7 +53,6 @@ export class Pdf {
     private readonly container: HTMLDivElement,
     file: Item,
   ) {
-    this.scans = new Scans(file.id, { currentPage: () => this.page, isDrawing: () => this.#isDrawing() })
     this.#viewer = new PDFViewer({
       container,
       eventBus: this.#events,
@@ -93,16 +88,12 @@ export class Pdf {
       this.#events.on(event, (e: { matchesCount: Pdf['matches'] }) => (this.matches = e.matchesCount))
     }
     this.#events.on('updatefindcontrolstate', (e: { state: number }) => (this.searching = e.state === FindState.PENDING))
-    for (const event of ['pagerender', 'pagerendered', 'pagechanging', 'updateviewarea', 'scalechanging']) {
-      this.#events.on(event, () => this.scans.disturb())
-    }
     this.#listenForZoom()
   }
 
   /** Opens the file at the given place. Calls onmove with every new one. */
   async open(place: string | null, onmove: (place: string) => void) {
     const document = await this.#loading.promise
-    this.scans.attach(document)
     const ready = new Promise((resolve) => this.#events.on('pagesinit', resolve, { once: true }))
     this.#viewer.setDocument(document)
     this.#links.setDocument(document)
@@ -119,7 +110,6 @@ export class Pdf {
 
   close() {
     this.#closed.abort()
-    this.scans.stop()
     this.#viewer.cleanup()
     this.#loading.destroy()
   }
@@ -162,16 +152,8 @@ export class Pdf {
     this.#viewer.update()
   }
 
-  /** Whether the current page isn't there yet, or one beside it is being drawn. */
-  #isDrawing() {
-    const stateOf = (page: number) => this.#viewer.getPageView(page - 1)?.renderingState
-    const isRunning = (page: number) => stateOf(page) === RenderingStates.RUNNING
-    return stateOf(this.page) !== RenderingStates.FINISHED || isRunning(this.page - 1) || isRunning(this.page + 1)
-  }
-
   /** Finds text in the whole file and goes to the first match, or to the next one if it's the same text again. */
   find(query: string, direction: 'next' | 'previous' = 'next', isNew = false) {
-    this.scans.searching = true
     this.#events.dispatch('find', {
       type: isNew ? '' : 'again',
       query,
@@ -184,7 +166,6 @@ export class Pdf {
   }
 
   stopFinding() {
-    this.scans.searching = false
     this.#events.dispatch('findbarclose', {})
     this.matches = { current: 0, total: 0 }
   }

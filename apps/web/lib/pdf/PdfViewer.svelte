@@ -2,12 +2,10 @@
 <script lang="ts">
   import ALargeSmall from '@lucide/svelte/icons/a-large-small'
   import Maximize from '@lucide/svelte/icons/maximize'
-  import MoveHorizontal from '@lucide/svelte/icons/move-horizontal'
-  import MoveVertical from '@lucide/svelte/icons/move-vertical'
   import RotateCw from '@lucide/svelte/icons/rotate-cw'
   import Search from '@lucide/svelte/icons/search'
   import TableOfContents from '@lucide/svelte/icons/table-of-contents'
-  import { onMount, type Component } from 'svelte'
+  import { onMount } from 'svelte'
   import type { Item } from '../api'
   import Message from '../Message.svelte'
   import { trackPosition } from '../position'
@@ -15,33 +13,30 @@
   import AutoScroll from '../reader/AutoScroll.svelte'
   import { scrollSteadily } from '../reader/auto-scroll'
   import Contents from '../reader/Contents.svelte'
-  import { listen } from '../reader/input'
+  import { listen, press } from '../reader/input'
   import Layout from '../reader/Layout.svelte'
-  import Progress from '../reader/Progress.svelte'
+  import ProgressBar from '../reader/ProgressBar.svelte'
   import Ruler from '../reader/Ruler.svelte'
   import { settings } from '../reader/settings.svelte'
   import { isDark, PAPER } from '../reader/themes'
   import IconButton from '../ui/IconButton.svelte'
   import Zoom from '../ui/Zoom.svelte'
+  import { Controls } from '../viewers/controls.svelte'
   import Frame from '../viewers/Frame.svelte'
   import Find from './Find.svelte'
-  import { headingAt } from './outline'
+  import { headingAt, type Heading } from './outline'
   import Password from './Password.svelte'
   import { Pdf } from './pdf.svelte'
 
   let { file }: { file: Item } = $props()
 
-  type Panel = 'contents' | 'search' | 'appearance'
-
   let area = $state() as HTMLElement
   let container = $state() as HTMLDivElement
   let pdf = $state.raw<Pdf>()
   let failed = $state(false)
-  let panel = $state<Panel | null>(null)
-  let focused = $state(false)
-  let controls = $state(false)
   let playing = $state(false)
   let pointer = $state(0)
+  const controls = new Controls()
 
   const now = $derived(settings.current)
   const theme = $derived(settings.theme)
@@ -50,6 +45,14 @@
   const heading = $derived(pdf && headingAt(pdf.outline, pdf.page))
   /** How the theme gets onto the pages. White paper needs nothing, which is also the fastest. */
   const tint = $derived(isDark(theme) ? 'dark' : theme.background === PAPER.background && !theme.image_id ? null : 'light')
+
+  const views = $derived.by(() => {
+    if (!isOpen) return []
+    const search = { label: 'Search', icon: Search, onselect: () => controls.toggle('search') }
+    const contents = { label: 'Contents', icon: TableOfContents, onselect: () => controls.toggle('contents') }
+    const focus = { label: 'Focus', icon: Maximize, onselect: controls.toggleFocus }
+    return [search, ...(pdf!.outline.length ? [contents] : []), ...(controls.focused ? [] : [focus])]
+  })
 
   // svelte-ignore state_referenced_locally
   const position = trackPosition(file)
@@ -63,7 +66,7 @@
         console.error(err)
         failed = true
       })
-    listen(area, area, { ontap, onwheel, onkey: () => {}, onpointer: (y) => (pointer = y) })
+    listen(area, area, { ontap, onwheel, onpointer, onkey: () => {} })
     const resizing = new ResizeObserver(() => opened.resize())
     resizing.observe(container)
     container.focus()
@@ -75,25 +78,29 @@
   })
 
   $effect(() => {
-    if (isOpen) pdf!.setLayout(inPages, now.two_pages)
+    if (isOpen) pdf!.setLayout(inPages, inPages && now.two_pages)
   })
 
   $effect(() => {
     if (playing && !inPages) return scrollSteadily((distance) => container.scrollBy(0, distance))
   })
 
-  function show(next: Panel) {
-    panel = panel === next ? null : next
+  function goToHeading(heading: Heading) {
+    controls.open = null
+    pdf?.goToHeading(heading)
   }
 
-  /** In pages, the edges turn them. Anywhere else, a click shows or hides the controls in focus mode. */
-  function ontap(side: 'left' | 'middle' | 'right') {
-    if (inPages && side === 'left') pdf?.previous()
+  function onpointer(y: number, byTouch: boolean) {
+    pointer = y
+    if (!byTouch) controls.point(y, area.clientHeight)
+  }
+
+  /** In pages, the edges turn them. Anywhere else, a tap shows or hides the controls. */
+  function ontap(side: 'left' | 'middle' | 'right', byTouch: boolean) {
+    if (controls.open) controls.open = null
+    else if (inPages && side === 'left') pdf?.previous()
     else if (inPages && side === 'right') pdf?.next()
-    else {
-      controls = !controls
-      if (focused && !controls) panel = null
-    }
+    else if (byTouch) controls.tapped = !controls.tapped
   }
 
   let turned = -Infinity
@@ -125,76 +132,56 @@
     '+': () => pdf?.zoomTo(pdf.zoom * 1.1),
     '=': () => pdf?.zoomTo(pdf.zoom * 1.1),
     '-': () => pdf?.zoomTo(pdf.zoom / 1.1),
-    '/': () => show('search'),
-    f: () => (focused = !focused),
+    '/': () => controls.toggle('search'),
+    f: controls.toggleFocus,
     p: () => (playing = !playing),
-    Escape: () => (panel ? (panel = null) : (focused = false)),
-  }
-
-  function onkeydown(e: KeyboardEvent) {
-    if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey) return
-    if ((e.target as Element).closest?.('input, [role=menu]') && e.key !== 'Escape') return
-    if (e.key === ' ' && (e.target as Element).closest?.('button, a')) return
-    const action = keys[e.key === ' ' && e.shiftKey ? 'Shift ' : e.key]
-    if (!action) return
-    e.preventDefault()
-    action()
+    Escape: controls.back,
   }
 </script>
 
-<svelte:window {onkeydown} onpagehide={position.flush} />
+<svelte:window onkeydown={(e) => press(e, keys)} onpagehide={position.flush} />
 
-{#snippet tool(name: Panel, label: string, icon: Component)}
-  <IconButton {icon} {label} pressed={panel === name} onclick={() => show(name)} />
-{/snippet}
-
-{#snippet side()}
-  {#if panel === 'contents'}
-    <Contents items={pdf!.outline} current={heading} onopen={pdf!.goToHeading} />
-  {:else if panel === 'search'}
-    <Find pdf={pdf!} />
-  {:else}
-    <Appearance kind="pdf" />
-  {/if}
-{/snippet}
-
-{#snippet progress()}
-  <Progress
-    label={pdf!.scans.reading === pdf!.page ? 'Reading text' : (heading?.label ?? '')}
-    value={(pdf!.page - 1) / Math.max(1, pdf!.pageCount - 1)}
+{#snippet bar()}
+  <ProgressBar
+    label="Page"
+    value={pdf!.page}
+    min={1}
+    max={pdf!.pageCount}
+    step={1}
     text="{pdf!.page} / {pdf!.pageCount}"
-    onseek={(value) => pdf!.goToPage(1 + Math.round(value * (pdf!.pageCount - 1)))}
+    onseek={(page) => pdf!.goToPage(page)}
   >
     <span class="zoom"><Zoom zoom={pdf!.zoom} onzoom={pdf!.zoomTo} /></span>
     {#if !inPages}<AutoScroll bind:playing />{/if}
-  </Progress>
+  </ProgressBar>
 {/snippet}
 
-<Frame
-  {file}
-  actions={isOpen
-    ? [
-        { label: 'Fit width', icon: MoveHorizontal, onselect: () => pdf!.fit('page-width') },
-        { label: 'Fit page', icon: MoveVertical, onselect: () => pdf!.fit('page-fit') },
-        { label: 'Rotate', icon: RotateCw, onselect: pdf!.rotate },
-      ]
-    : []}
-  bind:focused
-  {controls}
->
+<Frame {file} {controls} {views} actions={isOpen ? [{ label: 'Rotate', icon: RotateCw, onselect: pdf!.rotate }] : []}>
   {#snippet tools()}
     {#if isOpen}
-      {#if pdf!.outline.length}{@render tool('contents', 'Contents', TableOfContents)}{/if}
-      {@render tool('search', 'Search', Search)}
-      {@render tool('appearance', 'Appearance', ALargeSmall)}
-      <IconButton icon={Maximize} label="Focus" pressed={focused} onclick={() => (focused = !focused)} />
+      <IconButton
+        icon={ALargeSmall}
+        label="Appearance"
+        pressed={controls.open === 'appearance'}
+        onclick={() => controls.toggle('appearance')}
+      />
+    {/if}
+  {/snippet}
+
+  {#snippet panel(open)}
+    {#if open === 'contents'}
+      <Contents items={pdf!.outline} current={heading} onopen={goToHeading} />
+    {:else if open === 'search'}
+      <Find pdf={pdf!} />
+    {:else}
+      <Appearance pdf={pdf!} />
     {/if}
   {/snippet}
 
   {#if failed}
     <Message text="Can't open this file" />
   {:else}
-    <Layout {focused} {controls} bind:area panel={isOpen && panel ? side : undefined} footer={isOpen ? progress : undefined}>
+    <Layout {controls} bind:area bar={isOpen ? bar : undefined}>
       <div class={['container', tint, { pages: inPages }]} style:--mark={theme.link} bind:this={container} tabindex="-1">
         <div class="pdfViewer"></div>
       </div>
@@ -245,8 +232,8 @@
     filter: invert(1) hue-rotate(180deg) brightness(0.85);
     mix-blend-mode: screen;
   }
-  /* A pinch does this on touch screens. */
-  @media (hover: none) {
+  /* A pinch does this on touch screens, and small ones need the room. */
+  @media (hover: none), (max-width: 800px) {
     .zoom {
       display: none;
     }

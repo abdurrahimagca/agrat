@@ -46,8 +46,9 @@
   div {
     display: flex;
     gap: var(--s-1);
+    padding: var(--s-1);
   }
   p {
-    padding: var(--s-3);
+    padding: var(--s-2) var(--s-3);
   }
 </style>

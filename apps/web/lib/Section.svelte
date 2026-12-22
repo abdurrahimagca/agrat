@@ -1,76 +1,34 @@
-<!-- One area of the sidebar (Inbox or Library): a title, a menu to add things and the tree. Files can be dropped on it. -->
+<!-- One area of the sidebar, Inbox or Library, with its tree. Files can be dropped on it. -->
 <script lang="ts">
-  import Plus from '@lucide/svelte/icons/plus'
-  import Upload from '@lucide/svelte/icons/upload'
-  import type { Component } from 'svelte'
   import type { Item } from './api'
   import { dropZone } from './drop'
-  import NameInput from './NameInput.svelte'
+  import FolderRow from './FolderRow.svelte'
+  import { sidebar } from './sidebar.svelte'
   import Tree from './Tree.svelte'
-  import Menu from './ui/Menu.svelte'
 
   let {
-    title,
+    area,
+    name,
     items,
-    selectedId,
-    onselect,
-    create,
-    oncreate,
-    onupload,
+    openId,
+    onopen,
     ondrop,
   }: {
-    title: string
+    area: Item['area']
+    name: string
     items: Item[]
-    selectedId?: string
-    onselect: (item: Item) => void
-    /** What can be made here, besides uploading files. */
-    create: { label: string; icon: Component }
-    oncreate: (name: string) => Promise<void>
-    /** Files picked with the button. */
-    onupload: (files: File[]) => void
+    openId?: string
+    onopen: (item: Item) => void
     /** Files dropped on a folder, or outside every folder. */
     ondrop: (files: File[], folderId: string | null) => void
   } = $props()
 
-  let creating = $state(false)
-  let picker: HTMLInputElement
-
-  function onpick() {
-    onupload([...(picker.files ?? [])])
-    picker.value = '' // So picking the same file again counts as a change.
-  }
+  const count = $derived(items.filter((item) => !item.parent_id).length)
 </script>
 
 <section {@attach dropZone((files) => ondrop(files, null))}>
-  <header>
-    <h3>{title}</h3>
-    <Menu
-      label="Add to {title}"
-      icon={Plus}
-      actions={[
-        { ...create, onselect: () => (creating = true) },
-        { label: 'Upload files', icon: Upload, onselect: () => picker.click() },
-      ]}
-    />
-    <input type="file" multiple hidden bind:this={picker} onchange={onpick} />
-  </header>
-  {#if creating}
-    <NameInput label="Name" onsave={oncreate} onclose={() => (creating = false)} />
+  <FolderRow id={area} {name} {count} isArea />
+  {#if sidebar.isOpen(area)}
+    <Tree {items} {openId} {onopen} {ondrop} />
   {/if}
-  <Tree {items} {selectedId} {onselect} {ondrop} />
 </section>
-
-<style>
-  section {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr); /* Long file names are cut off instead of widening the sidebar. */
-    gap: var(--s-2);
-  }
-  header {
-    display: flex;
-    align-items: center;
-  }
-  h3 {
-    margin-right: auto;
-  }
-</style>

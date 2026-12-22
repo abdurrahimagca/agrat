@@ -28,14 +28,14 @@
 <style>
   label {
     display: grid;
-    grid-template-columns: 3fr 3fr 1fr;
+    grid-template-columns: 5fr 5fr 2fr;
     align-items: center;
     gap: var(--s-2);
   }
   input {
     width: 100%;
     height: var(--control-h);
-    accent-color: var(--ink);
+    accent-color: var(--brand);
     cursor: pointer;
   }
   .meta {

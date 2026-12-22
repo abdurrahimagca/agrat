@@ -29,7 +29,7 @@
       choices={spaces.map((space) => ({ value: space.id, label: space.name }))}
       chosen={open.id}
       onchoose={onopen}
-      actions={[{ label: 'New space', icon: Plus, onselect: () => (creating = true) }]}
+      groups={[[{ label: 'New space', icon: Plus, onselect: () => (creating = true) }]]}
     />
   {/if}
 </nav>

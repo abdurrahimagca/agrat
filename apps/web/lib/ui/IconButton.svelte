@@ -40,6 +40,11 @@
     width: var(--control-h);
     padding: 0;
   }
+  /* Its menu is open. */
+  button[aria-expanded='true'] {
+    background: var(--ink);
+    color: var(--on-ink);
+  }
   .tooltip {
     margin: var(--s-1);
     padding: var(--s-1) var(--s-2);

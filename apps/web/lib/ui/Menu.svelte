@@ -1,7 +1,7 @@
 <!--
-  A button that opens a menu, built on Bits UI. It can hold choices (one is checked), actions, or both:
+  A button that opens a menu, built on Bits UI. It can hold choices (one is checked), groups of actions, or both:
 
-  <Menu label="Personal" {choices} chosen={id} onchoose={open} actions={[{ label: 'New space', icon: Plus, onselect: create }]} />
+  <Menu label="Personal" {choices} chosen={id} onchoose={open} groups={[[{ label: 'New space', icon: Plus, onselect: create }]]} />
 
   With an icon, the button shows that instead of its label.
 -->
@@ -29,25 +29,31 @@
     choices = [],
     chosen,
     onchoose,
-    actions = [],
+    groups = [],
+    open = $bindable(false),
+    onCloseAutoFocus,
   }: {
     label: string
     icon?: Component
     choices?: { value: string; label: string }[]
     chosen?: string
     onchoose?: (value: string) => void
-    actions?: Action[]
+    /** Actions, with a rule between the groups. */
+    groups?: Action[][]
+    open?: boolean
+    /** The button gets the focus back when the menu closes, unless this prevents it. */
+    onCloseAutoFocus?: (e: Event) => void
   } = $props()
 </script>
 
-<DropdownMenu.Root>
+<DropdownMenu.Root bind:open>
   <DropdownMenu.Trigger>
     {#snippet child({ props })}
       {#if icon}
         <IconButton {...props} {icon} {label} />
       {:else}
         <button {...props} class="btn trigger">
-          <span class="text">{label}</span>
+          <span class="cut">{label}</span>
           <ChevronDown />
         </button>
       {/if}
@@ -55,16 +61,16 @@
   </DropdownMenu.Trigger>
 
   <DropdownMenu.Portal>
-    <DropdownMenu.Content align={icon ? 'end' : 'start'}>
+    <DropdownMenu.Content align={icon ? 'end' : 'start'} {onCloseAutoFocus}>
       {#snippet child({ wrapperProps, props })}
         <div {...wrapperProps}>
-          <div {...props} class="menu">
+          <div {...props} class={['menu', { below: icon }]}>
             <DropdownMenu.RadioGroup value={chosen} onValueChange={onchoose}>
               {#each choices as choice (choice.value)}
                 <DropdownMenu.RadioItem value={choice.value} textValue={choice.label}>
                   {#snippet child({ props, checked })}
                     <div {...props} class="item">
-                      <span class="text">{choice.label}</span>
+                      <span class="cut">{choice.label}</span>
                       {#if checked}
                         <Check />
                       {/if}
@@ -74,19 +80,18 @@
               {/each}
             </DropdownMenu.RadioGroup>
 
-            {#if choices.length && actions.length}
-              <hr />
-            {/if}
-
-            {#each actions as { label, icon: Icon, onselect, link } (label)}
-              <DropdownMenu.Item onSelect={onselect}>
-                {#snippet child({ props })}
-                  <svelte:element this={link ? 'a' : 'div'} {...props} {...link} class="item action">
-                    <Icon />
-                    <span class="text">{label}</span>
-                  </svelte:element>
-                {/snippet}
-              </DropdownMenu.Item>
+            {#each groups.filter((group) => group.length) as group, i (i)}
+              {#if i || choices.length}<hr />{/if}
+              {#each group as { label, icon: Icon, onselect, link } (label)}
+                <DropdownMenu.Item onSelect={onselect}>
+                  {#snippet child({ props })}
+                    <svelte:element this={link ? 'a' : 'div'} {...props} {...link} class="item action">
+                      <Icon />
+                      <span class="cut">{label}</span>
+                    </svelte:element>
+                  {/snippet}
+                </DropdownMenu.Item>
+              {/each}
             {/each}
           </div>
         </div>
@@ -101,13 +106,12 @@
     align-items: center;
     gap: var(--s-2);
     max-width: 100%;
-    margin-left: calc(-1 * var(--s-3)); /* Lines the label up with the text around it. */
     padding: 0 var(--s-3);
     font-weight: var(--weight-semibold);
   }
   .menu {
-    min-width: var(--comment-w);
-    max-width: var(--sidebar-w);
+    min-width: var(--menu-w);
+    max-width: var(--panel-w);
     max-height: calc(var(--bits-dropdown-menu-content-available-height) - var(--s-2)); /* The margins. */
     margin: var(--s-1) 0;
     padding: var(--s-1);
@@ -115,6 +119,10 @@
     background: var(--sheet);
     border: var(--border) solid var(--rule);
     border-radius: var(--radius);
+  }
+  /* From the header, it opens where the panels do. */
+  .below {
+    margin: var(--s-4) 0;
   }
   .item {
     display: flex;
@@ -132,15 +140,10 @@
     text-decoration: none;
   }
   .item[data-highlighted] {
-    background: var(--panel);
+    background: var(--hover);
   }
   .item:focus-visible {
     outline-offset: calc(-1 * var(--focus-w));
-  }
-  .text {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
   }
   hr {
     margin: var(--s-1) 0;

@@ -1,17 +1,23 @@
-<!-- The line below a document: the chapter, how far along it is, and a slider to go somewhere else. -->
+<!-- What the floating bar holds: a slider to go somewhere else, how far along the document is, and a few buttons. -->
 <script lang="ts">
   import type { Snippet } from 'svelte'
 
   let {
     label,
     value,
+    min = 0,
+    max = 1,
+    step = 0.001,
     text,
     onseek,
     children,
   }: {
+    /** What the slider moves through. */
     label: string
-    /** From 0 to 1. */
     value: number
+    min?: number
+    max?: number
+    step?: number
     text: string
     onseek: (value: number) => void
     /** Buttons at the end. */
@@ -20,42 +26,40 @@
 </script>
 
 <div>
-  <span class="meta label">{label}</span>
   <input
     type="range"
-    aria-label="Progress"
-    min="0"
-    max="1"
-    step="0.001"
+    aria-label={label}
+    aria-valuetext={text}
+    {min}
+    {max}
+    {step}
     {value}
     onchange={(e) => onseek(e.currentTarget.valueAsNumber)}
   />
-  <span class="end">
-    <span class="meta">{text}</span>
-    {@render children?.()}
-  </span>
+  <span class="meta">{text}</span>
+  {@render children?.()}
 </div>
 
 <style>
   div {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) minmax(0, 1fr);
-    align-items: center;
-    gap: var(--s-4);
-    min-height: var(--control-h);
-  }
-  .label {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-  .end {
     display: flex;
-    justify-content: end;
     align-items: center;
-    white-space: nowrap;
+    width: var(--bar-w);
+    max-width: 100%;
+    padding-left: var(--s-3);
   }
   input {
-    accent-color: var(--ink);
+    flex: 1;
+    min-width: 0;
+    height: var(--control-h);
+    accent-color: var(--brand);
+    cursor: pointer;
+  }
+  .meta {
+    min-width: var(--s-9);
+    padding: 0 var(--s-2) 0 var(--s-3);
+    text-align: right;
+    white-space: nowrap;
+    color: var(--ink-2);
   }
 </style>

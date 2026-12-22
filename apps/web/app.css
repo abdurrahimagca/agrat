@@ -12,3 +12,32 @@ body {
 button, input { font: inherit; color: inherit; }
 
 :focus-visible { outline: var(--focus-w) solid var(--focus); outline-offset: var(--focus-w); }
+
+h2 {
+  font: var(--weight-medium) var(--text-h2) / var(--leading-tight) var(--font);
+  letter-spacing: var(--tracking-display);
+}
+
+h3 { font: var(--weight-semibold) var(--text-lead) / var(--leading-snug) var(--font); }
+
+.btn {
+  min-height: var(--control-h);
+  padding: 0 var(--s-4);
+  border: 0;
+  border-radius: var(--radius);
+  background: none;
+  cursor: pointer;
+  line-height: var(--leading-tight);
+}
+.btn:hover { background: var(--paper); }
+.btn[aria-pressed='true'] { background: var(--ink); color: var(--on-ink); }
+.btn.outline { box-shadow: inset 0 0 0 var(--border) var(--rule); }
+
+.field {
+  min-height: var(--control-h);
+  min-width: 0;
+  padding: 0 var(--s-3);
+  border: var(--border) solid var(--rule);
+  border-radius: var(--radius);
+  background: var(--sheet);
+}

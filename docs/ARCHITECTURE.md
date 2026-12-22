@@ -39,7 +39,7 @@ apps/worker/
   migrations/  SQL for D1, generated from db/schema.ts
   index.ts     mounts each feature's routes under /api and exports AppType
   db/          schema.ts: every table, written once
-  lib/         shared pieces: http.ts (input, doc, Failure), schemas.ts, openapi.ts, id.ts
+  lib/         shared pieces: http.ts (input, doc), errors.ts (Failure), schemas.ts, openapi.ts, id.ts
   auth/        Access JWT check, the requireUser middleware, first sign-in
   account/     GET /me
   spaces/      spaces
@@ -49,7 +49,7 @@ apps/worker/
 
 A feature folder has the same four files:
 
-- **`schemas.ts`:** zod schemas for its inputs and responses, derived from the tables with drizzle-zod (`createSelectSchema(items).pick(...)`). They validate requests, type what the service returns, and generate the OpenAPI document.
+- **`schemas.ts`:** zod schemas for its inputs and responses, derived from the tables with drizzle-zod (`createSelectSchema(items).pick(...)`). They validate requests, type what the service returns, and generate the OpenAPI document. Each schema and its type share a name: `export type Item = z.output<typeof Item>`.
 - **`service.ts`:** what the feature does, as named functions that take the database and return schema types. Features call each other's services, never each other's routes.
 - **`routes.ts`:** a Hono app of thin handlers. Each one has `doc()` for OpenAPI, `input()` for validation, one service call, and `c.json()`.
 - **`<feature>.test.ts`:** runs inside workerd with local D1 (`@cloudflare/vitest-plugin`) and calls the API through the same typed client as the web app.
@@ -59,9 +59,22 @@ Across features:
 - **Tables are written once,** in `db/schema.ts`. Change it, run `bun run db:generate --name <change>` in `apps/worker`, and commit the SQL file it writes to `migrations/`. Wrangler applies it on deploy like any other migration. `bun run check` fails if the schema has changes without a migration.
 - **Baseline:** `0001_init.sql` predates Drizzle and is recorded as already applied in `migrations/meta/`, so only changes after it get generated. It also holds the FTS5 search table, which Drizzle can't describe. Its UNIQUE constraints are inline while Drizzle names them as indexes, so a future migration that drops one of those would need a hand edit.
 - **Queries** use Drizzle, with no SQL strings. Raw SQL is only for what Drizzle can't express, such as FTS5 search.
-- **Errors:** services throw `Failure(status, code)`. Every error is `{ "error": code }`, and invalid input answers 400 with `issues` naming each failing field.
+- **Errors:** services and middleware throw `Failure(status, code)`, with a code from the `ErrorCode` list in `lib/schemas.ts`. Every error is `{ "error": code }`, and invalid input answers 400 with `issues` naming each failing field.
 - **Web client:** `apps/web/lib/api.ts` uses Hono's `hc` with the exported `AppType`, so paths, inputs and responses are checked by the compiler. `call()` returns the JSON or throws `ApiError`.
 - **Native clients:** `apps/worker/openapi.json` is generated with `bun run openapi` (in `apps/worker`) and committed. `test/openapi.test.ts` fails when it's stale. The live copy is at `/api/openapi.json`.
+
+The web app is a few small Svelte components in `apps/web`:
+
+```
+App.svelte           finds out who is signed in
+lib/Library.svelte   the main screen, and the only component that loads or creates anything besides App
+lib/Spaces.svelte    the space buttons
+lib/Section.svelte   Inbox or Library: title, create button, tree
+lib/Tree.svelte      one level of the file tree
+lib/NameInput.svelte asks for the name of something new
+lib/Message.svelte   a centered message with Retry
+app.css              styles shared by every component, such as .btn and .field
+```
 
 To add a feature: make a folder with `schemas.ts`, `service.ts`, `routes.ts` and a test, mount its routes in `index.ts`, then run `bun run openapi` and commit the result.
 

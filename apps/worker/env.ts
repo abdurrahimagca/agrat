@@ -1,7 +1,7 @@
-import type { z } from 'zod'
+import type { User } from './account/schemas'
 import type { Database } from './db'
-import type { User as UserSchema } from './account/schemas'
 
+/** What wrangler.jsonc and .dev.vars give the Worker. */
 export type Env = {
   DB: D1Database
   FILES: R2Bucket
@@ -13,6 +13,5 @@ export type Env = {
   DEV_USER_EMAIL?: string
 }
 
-export type User = z.output<typeof UserSchema>
-
+/** Handlers read bindings from c.env, and the signed-in user and database from c.var. */
 export type AppContext = { Bindings: Env; Variables: { user: User; db: Database } }

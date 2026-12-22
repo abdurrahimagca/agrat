@@ -74,7 +74,19 @@
         "properties": {
           "error": {
             "type": "string",
-            "description": "Machine-readable code such as not_found or invalid_body"
+            "enum": [
+              "invalid_body",
+              "invalid_query",
+              "invalid_path",
+              "invalid_parent",
+              "unauthorized",
+              "api_token_required",
+              "auth_not_configured",
+              "not_found",
+              "email_in_use",
+              "request_failed",
+              "internal"
+            ]
           },
           "issues": {
             "type": "array",

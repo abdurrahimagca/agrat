@@ -1,3 +1,4 @@
+<!-- The children of one folder, or the top level. Each open folder renders another Tree inside it. -->
 <script lang="ts">
   import type { Item } from './api'
   import Tree from './Tree.svelte'
@@ -10,28 +11,28 @@
   }: {
     items: Item[]
     parentId?: string | null
-    selectedId: string | null
+    selectedId?: string
     onselect: (item: Item) => void
   } = $props()
 
   const children = $derived(items.filter((i) => i.parent_id === parentId))
   let collapsed = $state<Record<string, boolean>>({})
-  const isOpen = (item: Item) => item.kind === 'folder' && !collapsed[item.id]
+
+  const isFolder = (item: Item) => item.kind === 'folder'
+  const isOpen = (item: Item) => isFolder(item) && !collapsed[item.id]
+
+  /** Clicking a folder that's already selected opens or closes it. */
+  function click(item: Item) {
+    if (isFolder(item) && item.id === selectedId) collapsed[item.id] = isOpen(item)
+    onselect(item)
+  }
 </script>
 
 {#if children.length}
   <ul class="tree" role={parentId ? 'group' : 'tree'}>
     {#each children as item (item.id)}
-      <li role="treeitem" aria-selected={item.id === selectedId} aria-expanded={item.kind === 'folder' ? isOpen(item) : undefined}>
-        <button
-          class={["row", { active: item.id === selectedId }]}
-          onclick={() => {
-            if (item.kind === 'folder' && item.id === selectedId) collapsed[item.id] = isOpen(item)
-            onselect(item)
-          }}
-        >
-          {item.name}
-        </button>
+      <li role="treeitem" aria-selected={item.id === selectedId} aria-expanded={isFolder(item) ? isOpen(item) : undefined}>
+        <button class={['row', { active: item.id === selectedId }]} onclick={() => click(item)}>{item.name}</button>
         {#if isOpen(item)}
           <Tree {items} parentId={item.id} {selectedId} {onselect} />
         {/if}

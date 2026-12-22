@@ -8,6 +8,7 @@ import {
   PDFFindController,
   PDFLinkService,
   PDFViewer,
+  RenderingStates,
   ScrollMode,
   SpreadMode,
 } from 'pdfjs-dist/legacy/web/pdf_viewer.mjs'
@@ -21,6 +22,8 @@ pdfjs.GlobalWorkerOptions.workerSrc = worker
 const CHUNK = 2 ** 19 // How much is downloaded at once. Smaller pieces mean more round trips.
 const LARGEST_PAGE = 2 ** 24 // In pixels. Zoomed in further than this, only the visible part gets sharp.
 
+export type Fit = 'page-width' | 'page-fit'
+
 const dataUrl = (folder: string) => new URL(`/pdfjs/${folder}/`, location.origin).href
 
 /**
@@ -31,6 +34,8 @@ export class Pdf {
   page = $state(1)
   pageCount = $state(0)
   zoom = $state(1)
+  /** What the pages are fitted to, until they're zoomed. */
+  fitted = $state<Fit | null>(null)
   outline = $state.raw<Heading[]>([])
   matches = $state.raw({ current: 0, total: 0 })
   /** Whether a search is still looking for its first match. */
@@ -52,7 +57,7 @@ export class Pdf {
     private readonly container: HTMLDivElement,
     file: Item,
   ) {
-    this.scans = new Scans(file.id, () => this.page)
+    this.scans = new Scans(file.id, { currentPage: () => this.page, isDrawing: () => this.#isDrawing() })
     this.#viewer = new PDFViewer({
       container,
       eventBus: this.#events,
@@ -80,11 +85,17 @@ export class Pdf {
     }
 
     this.#events.on('pagechanging', ({ pageNumber }: { pageNumber: number }) => (this.page = pageNumber))
-    this.#events.on('scalechanging', ({ scale }: { scale: number }) => (this.zoom = scale))
+    this.#events.on('scalechanging', ({ scale, presetValue }: { scale: number; presetValue?: string }) => {
+      this.zoom = scale
+      this.fitted = presetValue === 'page-width' || presetValue === 'page-fit' ? presetValue : null
+    })
     for (const event of ['updatefindmatchescount', 'updatefindcontrolstate']) {
       this.#events.on(event, (e: { matchesCount: Pdf['matches'] }) => (this.matches = e.matchesCount))
     }
     this.#events.on('updatefindcontrolstate', (e: { state: number }) => (this.searching = e.state === FindState.PENDING))
+    for (const event of ['pagerender', 'pagerendered', 'pagechanging', 'updateviewarea', 'scalechanging']) {
+      this.#events.on(event, () => this.scans.disturb())
+    }
     this.#listenForZoom()
   }
 
@@ -137,7 +148,7 @@ export class Pdf {
     this.fit(inPages ? 'page-fit' : 'auto')
   }
 
-  fit(size: 'auto' | 'page-width' | 'page-fit') {
+  fit(size: Fit | 'auto') {
     this.#viewer.currentScaleValue = size
   }
 
@@ -151,8 +162,16 @@ export class Pdf {
     this.#viewer.update()
   }
 
+  /** Whether the current page isn't there yet, or one beside it is being drawn. */
+  #isDrawing() {
+    const stateOf = (page: number) => this.#viewer.getPageView(page - 1)?.renderingState
+    const isRunning = (page: number) => stateOf(page) === RenderingStates.RUNNING
+    return stateOf(this.page) !== RenderingStates.FINISHED || isRunning(this.page - 1) || isRunning(this.page + 1)
+  }
+
   /** Finds text in the whole file and goes to the first match, or to the next one if it's the same text again. */
   find(query: string, direction: 'next' | 'previous' = 'next', isNew = false) {
+    this.scans.searching = true
     this.#events.dispatch('find', {
       type: isNew ? '' : 'again',
       query,
@@ -165,6 +184,7 @@ export class Pdf {
   }
 
   stopFinding() {
+    this.scans.searching = false
     this.#events.dispatch('findbarclose', {})
     this.matches = { current: 0, total: 0 }
   }

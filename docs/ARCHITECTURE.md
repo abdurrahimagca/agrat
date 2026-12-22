@@ -70,12 +70,14 @@ The web app is a few small Svelte components in `apps/web`:
 App.svelte           finds out who is signed in
 lib/Library.svelte   the main screen, and the only component that loads or creates anything besides App
 lib/Spaces.svelte    the menu that switches spaces
-lib/Section.svelte   Inbox or Library: title, buttons to add things, tree
+lib/NewDialog.svelte makes notes and folders, and picks files to upload
+lib/Section.svelte   Inbox or Library, with its tree
 lib/Tree.svelte      one level of the file tree
+lib/sidebar.svelte.ts whether the sidebar is collapsed, and which folders are closed
 lib/NameInput.svelte asks for the name of something new
 lib/Message.svelte   a centered message with Retry
 lib/FileView.svelte  picks the viewer for a file's format
-lib/viewers/         Frame.svelte (name, tools and focus mode around every file) and the image and HTML viewers
+lib/viewers/         Frame.svelte (header, menu, panel and focus mode around every file), controls.svelte.ts (what of that shows), and the image and HTML viewers
 lib/reader/          the reader for books and text, see Reading below
 lib/uploads.svelte.ts the files being uploaded; upload.ts sends one, UploadList.svelte shows them
 lib/drop.ts          lets files be dropped on an element
@@ -83,7 +85,7 @@ lib/ui/              reusable controls styled with our tokens, such as Menu.svel
 app.css              styles shared by every component, such as .btn and .field
 ```
 
-Only `lib/ui/` imports Bits UI. Everything else uses the finished controls, so screens need little CSS of their own.
+`lib/ui/` wraps Bits UI, and only `NewDialog.svelte` uses it directly, because it's the one dialog. Everything else uses the finished controls, so screens need little CSS of their own.
 
 To add a feature: make a folder with `schemas.ts`, `service.ts`, `routes.ts` and a test, mount its routes in `index.ts`, then run `bun run openapi` and commit the result.
 
@@ -150,6 +152,7 @@ PDF files open in `apps/web/lib/pdf/`. `pdf.svelte.ts` wraps the viewer that com
 - **Zoom is sharp but bounded.** Past 16 million pixels a page is only drawn sharply where it's visible. While pinching, the page is stretched, and it's drawn again once the fingers rest.
 - **Themes tint the pages.** The page is blended with the theme's colors, and inverted in dark ones.
 - **Scans are read with Tesseract,** as WebAssembly in a web worker, so files never leave the browser. `scans.svelte.ts` does this for every page in view that has no text, and gives the result to pdf.js as if it was in the file. That's why selecting, copying and searching need no code of their own. Searching reads the whole file, one page after the other. The engine takes about 250 MB of memory, so it only runs while there's something to read.
+- **Showing pages comes before reading them.** The engine is a big download and draws the page again at 3500 pixels, so it waits until the current page is drawn and the reader has been still for a second. Then it only reads pages near the current one. Flicking through a scan starts nothing, and scrolling on interrupts a picture that isn't finished. A search doesn't wait.
 - **A page is only read once per browser.** Its text is kept in the browser's cache storage. When search across files comes, it should be saved on the server.
 - **Languages:** English and Turkish, always both, because it's as accurate as knowing the right one. For another, add its `@tesseract.js-data` package and its code in `scans.svelte.ts`.
 - **Position:** the page, the place on it and the zoom, as pdf.js writes them in a link (`page=3&zoom=120,0,500`).

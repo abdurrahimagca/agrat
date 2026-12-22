@@ -15,3 +15,6 @@ export const NewItem = createInsertSchema(items, { space_id: Id, name: Name })
   .pick({ space_id: true, area: true, name: true })
   .extend({ parent_id: Id.nullable().default(null), kind: z.enum(['folder', 'note']) })
 export type NewItem = z.output<typeof NewItem>
+
+/** Where in the library something goes. Without a parent it goes at the top of the area. */
+export type Destination = Pick<NewItem, 'space_id' | 'area' | 'parent_id'>

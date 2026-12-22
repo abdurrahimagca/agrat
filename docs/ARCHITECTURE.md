@@ -44,10 +44,11 @@ apps/worker/
   account/     GET /me
   spaces/      spaces
   items/       the file tree
+  files/       uploading files, and serving their bytes
   test/        cross-cutting tests: schema drift, OpenAPI, the test client
 ```
 
-A feature folder has the same four files:
+A feature folder has the same four files. (`files/` splits its service in two: `uploads.ts` and `content.ts`.)
 
 - **`schemas.ts`:** zod schemas for its inputs and responses, derived from the tables with drizzle-zod (`createSelectSchema(items).pick(...)`). They validate requests, type what the service returns, and generate the OpenAPI document. Each schema and its type share a name: `export type Item = z.output<typeof Item>`.
 - **`service.ts`:** what the feature does, as named functions that take the database and return schema types. Features call each other's services, never each other's routes.
@@ -69,11 +70,15 @@ The web app is a few small Svelte components in `apps/web`:
 App.svelte           finds out who is signed in
 lib/Library.svelte   the main screen, and the only component that loads or creates anything besides App
 lib/Spaces.svelte    the menu that switches spaces
-lib/Section.svelte   Inbox or Library: title, create button, tree
+lib/Section.svelte   Inbox or Library: title, buttons to add things, tree
 lib/Tree.svelte      one level of the file tree
 lib/NameInput.svelte asks for the name of something new
 lib/Message.svelte   a centered message with Retry
-lib/ui/              reusable controls built on Bits UI and styled with our tokens, such as Menu.svelte
+lib/FileView.svelte  an opened file: name, download link and the viewer for its format
+lib/viewers/         one component per kind of file
+lib/uploads.svelte.ts the files being uploaded; upload.ts sends one, UploadList.svelte shows them
+lib/drop.ts          lets files be dropped on an element
+lib/ui/              reusable controls styled with our tokens, such as Menu.svelte (built on Bits UI) and Zoom.svelte
 app.css              styles shared by every component, such as .btn and .field
 ```
 
@@ -101,6 +106,8 @@ The schema lives in [`apps/worker/db/schema.ts`](../apps/worker/db/schema.ts). M
 - **Users vs identities:** `users` holds the person and `identities` holds their login methods (`cf_access` today, `google`/`github`/`email` later). Moving from Access to public accounts adds identity rows, and data stays on the same user id.
 - **Account linking:** a new login only links to an existing user through a *verified* email.
 - **`api_tokens`:** our own tokens for the CLI, MCP and native apps, so they survive the move away from Access.
+- **Uploads:** `POST /uploads` starts one, each 8 MiB part is its own `PUT`, and `complete` joins them, checks the size, hashes the file and creates the item with its first version. Until then it's a row in `uploads`, which is forgotten after a week. Files can be up to 1 GiB.
+- **File types:** a file's content type comes from its extension (`files/formats.ts`), never from the uploader. Files are served as downloads with a sandboxing `Content-Security-Policy`, so an uploaded page can't run as part of the app.
 - **R2 keys:** `u/<user_id>/<item_id>/<version_id>`. Objects are never overwritten. Every save of an editable file (Markdown, CSV) is a new `item_versions` row.
 - **Anchors** store several selectors so they survive reflow: position, a text quote with prefix and suffix, and a structural path.
 - **Ownership:** every query is scoped by `user_id`.

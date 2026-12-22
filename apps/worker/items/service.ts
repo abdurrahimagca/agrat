@@ -4,7 +4,7 @@ import { Failure } from '../lib/errors'
 import { uuidv7 } from '../lib/id'
 import type { Created } from '../lib/schemas'
 import { requireSpace } from '../spaces/service'
-import type { ItemList, NewItem } from './schemas'
+import type { Destination, ItemList, NewItem } from './schemas'
 
 /** Every live item in the space as a flat list, folders first. The client builds the tree from parent_id. */
 export async function listItems(db: Database, userId: string, spaceId: string): Promise<ItemList> {
@@ -25,8 +25,7 @@ export async function listItems(db: Database, userId: string, spaceId: string): 
 }
 
 export async function createItem(db: Database, userId: string, item: NewItem): Promise<Created> {
-  await requireSpace(db, userId, item.space_id)
-  if (item.parent_id) await requireParent(db, userId, item, item.parent_id)
+  await requireDestination(db, userId, item)
 
   const now = Date.now()
   const id = uuidv7(now)
@@ -41,17 +40,19 @@ export async function createItem(db: Database, userId: string, item: NewItem): P
   return { id }
 }
 
-/** Throws invalid_parent unless the parent is the user's own live folder, in the same space and area as the item. */
-async function requireParent(db: Database, userId: string, item: NewItem, parentId: string) {
+/** Throws unless the space is the user's own and the parent, if any, is a live folder in the same space and area. */
+export async function requireDestination(db: Database, userId: string, to: Destination) {
+  await requireSpace(db, userId, to.space_id)
+  if (!to.parent_id) return
   const parent = await db
     .select({ id: items.id })
     .from(items)
     .where(
       and(
-        eq(items.id, parentId),
+        eq(items.id, to.parent_id),
         eq(items.user_id, userId),
-        eq(items.space_id, item.space_id),
-        eq(items.area, item.area),
+        eq(items.space_id, to.space_id),
+        eq(items.area, to.area),
         eq(items.kind, 'folder'),
         isLive(),
       ),

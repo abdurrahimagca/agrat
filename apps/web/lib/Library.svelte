@@ -1,9 +1,13 @@
-<!-- The main screen: spaces and the file tree in the sidebar, the selected item beside it. -->
+<!-- The main screen: spaces, uploads and the file tree in the sidebar, and the selected item beside it. -->
 <script lang="ts">
-  import { api, call, type Item, type NewItem, type Space } from './api'
+  import { api, call, type Destination, type Item, type NewItem, type Space } from './api'
+  import { dropZone, ignoreDrop } from './drop'
+  import FileView from './FileView.svelte'
   import Message from './Message.svelte'
   import Section from './Section.svelte'
   import Spaces from './Spaces.svelte'
+  import UploadList from './UploadList.svelte'
+  import { Uploads } from './uploads.svelte'
 
   const LAST_SPACE = 'agrat.space'
 
@@ -15,6 +19,9 @@
   let items = $state<Item[]>([])
   let selected = $state<Item | null>(null)
   let loadFailed = $state(false)
+  const uploads = new Uploads((to) => {
+    if (to.space_id === spaceId) loadItems(spaceId)
+  })
 
   const space = $derived(spaces.find((s) => s.id === spaceId)!)
 
@@ -53,17 +60,29 @@
     openSpace(id)
   }
 
-  /** Creates an item in the selected folder, or at the top of the area if no folder in it is selected. */
+  /** Where something new in an area goes: into the selected folder, next to the selected item, or at the top. */
+  function destination(area: NewItem['area']): Destination {
+    const nearby = selected?.area === area ? selected : null
+    return { space_id: spaceId, area, parent_id: nearby?.kind === 'folder' ? nearby.id : (nearby?.parent_id ?? null) }
+  }
+
   async function createItem(area: NewItem['area'], kind: NewItem['kind'], name: string) {
-    const parent = selected?.kind === 'folder' && selected.area === area ? selected.id : null
-    await call(api.items.$post({ json: { space_id: spaceId, parent_id: parent, area, kind, name } }))
+    await call(api.items.$post({ json: { ...destination(area), kind, name } }))
     await loadItems(spaceId)
   }
+
+  /** Asks before leaving the page while files are still being uploaded. */
+  function onbeforeunload(e: BeforeUnloadEvent) {
+    if (uploads.running) e.preventDefault()
+  }
 </script>
+
+<svelte:window ondragover={ignoreDrop} ondrop={ignoreDrop} {onbeforeunload} />
 
 <div class="library">
   <aside>
     <Spaces {spaces} open={space} onopen={openSpace} oncreate={createSpace} />
+    <UploadList {uploads} />
 
     {#if loadFailed}
       <Message text="Can't load this space" onretry={() => loadItems(spaceId)} />
@@ -75,6 +94,8 @@
         onselect={(item) => (selected = item)}
         createLabel="New note"
         oncreate={(name) => createItem('inbox', 'note', name)}
+        onupload={(files) => uploads.add(files, destination('inbox'))}
+        ondrop={(files, parent_id) => uploads.add(files, { space_id: spaceId, area: 'inbox', parent_id })}
       />
       <Section
         title="Library"
@@ -83,12 +104,18 @@
         onselect={(item) => (selected = item)}
         createLabel="New folder"
         oncreate={(name) => createItem('library', 'folder', name)}
+        onupload={(files) => uploads.add(files, destination('library'))}
+        ondrop={(files, parent_id) => uploads.add(files, { space_id: spaceId, area: 'library', parent_id })}
       />
     {/if}
   </aside>
 
-  <main>
-    <h2>{selected?.name ?? space.name}</h2>
+  <main {@attach dropZone((files) => uploads.add(files, destination('library')))}>
+    {#if selected?.kind === 'file'}
+      <FileView file={selected} />
+    {:else}
+      <h2>{selected?.name ?? space.name}</h2>
+    {/if}
   </main>
 </div>
 

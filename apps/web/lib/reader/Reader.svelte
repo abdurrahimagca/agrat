@@ -16,7 +16,7 @@
   import Appearance from './Appearance.svelte'
   import { autoScroll } from './auto-scroll'
   import Contents from './Contents.svelte'
-  import { listen, type ReaderInput } from './input'
+  import { hideTaps, listen, type ReaderInput } from './input'
   import { openBook } from './open'
   import Ruler from './Ruler.svelte'
   import Search from './Search.svelte'
@@ -62,7 +62,12 @@
   async function open(): Promise<View> {
     const [book] = await Promise.all([openBook(file), import('foliate-js/view.js')])
     const opened = document.createElement('foliate-view') as View
-    opened.addEventListener('load', (e) => listen((e as CustomEvent<{ doc: Document }>).detail.doc, area, input))
+    opened.addEventListener('load', (e) => {
+      const { doc } = (e as CustomEvent<{ doc: Document }>).detail
+      listen(doc, area, input)
+      hideTaps(doc, () => !scrolls)
+    })
+    hideTaps(opened, () => !scrolls)
     opened.addEventListener('relocate', (e) => {
       place = (e as CustomEvent<Place>).detail
       if (view) position.set(place.cfi, place.fraction)

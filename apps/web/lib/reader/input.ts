@@ -11,6 +11,7 @@ export type ReaderInput = {
 }
 
 const EDGE = 0.2 // How much of the width each edge takes.
+const STILL = 10 // A finger that moves fewer pixels than this is tapping.
 
 export function listen(target: Document | HTMLElement, area: HTMLElement, input: ReaderInput) {
   const options = { passive: true } as const
@@ -24,6 +25,34 @@ export function listen(target: Document | HTMLElement, area: HTMLElement, input:
   on('wheel', input.onwheel, options)
   // Outside a frame, the window hears the keys.
   if (target.nodeType === Node.DOCUMENT_NODE) on('keydown', input.onkey)
+}
+
+/**
+ * In pages, foliate-js settles on the nearest page after every touch. After a tap, that can undo the page turn, so it
+ * only hears of touches that move.
+ */
+export function hideTaps(target: Document | HTMLElement, inPages: () => boolean) {
+  const on = target.addEventListener.bind(target) as Document['addEventListener']
+  let start: Touch | undefined
+  let isTap = false
+
+  const begin = (e: TouchEvent) => {
+    start = e.touches[0]
+    isTap = inPages() && e.touches.length === 1
+  }
+  const move = (e: TouchEvent) => {
+    const now = e.touches[0]
+    if (!isTap || !start || !now) return
+    isTap = Math.hypot(now.screenX - start.screenX, now.screenY - start.screenY) < STILL
+    if (!isTap) return
+    e.preventDefault()
+    e.stopPropagation()
+  }
+  const end = (e: TouchEvent) => isTap && e.stopPropagation()
+
+  on('touchstart', begin, { capture: true, passive: true })
+  on('touchmove', move, { capture: true, passive: false })
+  on('touchend', end, { capture: true })
 }
 
 const isInteractive = (target: EventTarget | null) => !!(target as Element | null)?.closest?.('a[href], audio, video')

@@ -140,16 +140,18 @@ EPUB, MOBI, AZW3, FB2, CBZ and TXT files all open in `apps/web/lib/reader/`, so 
 - **Scripts in books don't run.** Books are shown inside the app's own origin, so `public/_headers` sets a `Content-Security-Policy` that only allows the app's own scripts. Pictures from other sites are blocked too.
 - **HTML files run as pages,** scripts included. `GET /items/:id/page` sends them with a `sandbox` policy that gives them an origin of their own, so they can't read the app, its cookies or the API, even when opened in their own tab.
 
-## Rendering performance
+## PDF
 
-PDF rendering is the core of the app. Its rules:
+PDF files open in `apps/web/lib/pdf/`. `pdf.svelte.ts` wraps the viewer that comes with pdf.js, the one Firefox uses, and has its state as Svelte state. `PdfViewer.svelte` puts our controls around it.
 
-- **Render only what's visible.** Pages are virtualized: only the visible pages plus one on each side get a canvas, and the rest are sized placeholders. Scrolling a 900-page PDF costs the same as a 9-page one.
-- **Keep the main thread free.** pdf.js parses in its web worker. Text and annotation layers are built only for visible pages, after the canvas is painted.
-- **Stream, don't download.** The Worker serves files from R2 with HTTP `Range` support, so pdf.js loads only the bytes for the pages on screen. The first page should appear before the whole file has arrived.
-- **Sharp but bounded.** Canvases render at `devicePixelRatio`, capped by a pixel budget, so zooming doesn't run out of memory on Android. Re-rendering during pinch-zoom is debounced. A CSS transform covers the gap.
-- **Cache.** Recently rendered pages are kept as `ImageBitmap`s in a small LRU cache. Native apps keep downloaded files on disk, keyed by version id, so reopening a file costs no network.
-- **Budgets** (checked on a mid-range Android phone): first page under 1s on a warm cache, scrolling at 60fps, and memory under 300MB for a 500-page PDF.
+- **Only what's visible is drawn.** The other pages are empty boxes of the right size, so a 900-page file costs the same as a short one. pdf.js keeps the last ten pages it drew.
+- **Only what's needed is downloaded.** The Worker answers `Range` requests from R2, and pdf.js asks for 512 KB pieces.
+- **The main thread stays free.** pdf.js reads the file in its own web worker.
+- **Zoom is sharp but bounded.** Past 16 million pixels a page is only drawn sharply where it's visible. While pinching, the page is stretched, and it's drawn again once the fingers rest.
+- **Themes tint the pages.** The page is blended with the theme's colors, and inverted in dark ones.
+- **Position:** the page, the place on it and the zoom, as pdf.js writes them in a link (`page=3&zoom=120,0,500`).
+- **Browsers:** it's the "legacy" build of pdf.js, because the normal one only runs in the newest browsers. `vite.config.ts` copies its fonts and image decoders to `/pdfjs/`, and they load when a file needs them.
+- **Budgets,** for a mid-range Android phone: first page under 1s, scrolling at 60fps, and under 300MB of memory for 500 pages. Not measured on a phone yet. In desktop Chromium with the CPU slowed down four times, a 516-page file shows its first page in 1.2s and scrolls at 60fps.
 
 ## Open
 

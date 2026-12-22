@@ -7,7 +7,7 @@
     onchange,
   }: {
     label: string
-    options: { value: Value; label: string }[]
+    options: readonly { value: Value; label: string }[]
     value: Value
     onchange: (value: Value) => void
   } = $props()

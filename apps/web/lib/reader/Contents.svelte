@@ -1,9 +1,8 @@
-<!-- A book's chapters. The one being read is marked. -->
-<script lang="ts">
-  import type { TocItem } from 'foliate-js/view.js'
+<!-- A document's chapters. The one being read is marked. -->
+<script lang="ts" generics="Item extends { label: string; subitems?: Item[] }">
   import Contents from './Contents.svelte'
 
-  let { items, current, onopen }: { items: TocItem[]; current?: TocItem; onopen: (item: TocItem) => void } = $props()
+  let { items, current, onopen }: { items: Item[]; current?: Item; onopen: (item: Item) => void } = $props()
 
   /** Brings the current chapter into view when the list opens. */
   const reveal = (button: HTMLElement) => button.scrollIntoView({ block: 'center' })

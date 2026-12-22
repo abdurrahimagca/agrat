@@ -1,29 +1,18 @@
 import type { View } from 'foliate-js/view.js'
+import { settings } from './settings.svelte'
 
-/** Scrolls the text by itself, at speed() pixels per second. Returns a function that stops it. */
-export function autoScroll(view: View, speed: () => number): () => void {
+/** Calls move() in every frame with how far to scroll. Returns a function that stops it. */
+export function scrollSteadily(move: (distance: number) => void | Promise<unknown>): () => void {
   let frame = 0
   let last = performance.now()
   let owed = 0 // Screens can't show part of a pixel, so it's saved up.
-  let sinceAnchor = 0
 
   async function step(now: number) {
-    owed += (speed() * (now - last)) / 1000
+    owed += (settings.current.scroll_speed * (now - last)) / 1000
     last = now
     const distance = Math.floor(owed * devicePixelRatio) / devicePixelRatio
     owed -= distance
-
-    const { renderer } = view
-    const atEnd = renderer.start + renderer.size >= renderer.viewSize - 1
-    if (atEnd) await view.next() // Goes on to the next chapter.
-    else if (sinceAnchor > renderer.size / 2) {
-      await view.next(1) // scrollBy() can't go further than a page from where next() last left it.
-      sinceAnchor = 0
-    } else if (distance) {
-      renderer.scrollBy(distance, distance)
-      sinceAnchor += distance
-    }
-    if (atEnd) sinceAnchor = 0
+    await move(distance)
     frame = frame && requestAnimationFrame(step)
   }
 
@@ -32,4 +21,21 @@ export function autoScroll(view: View, speed: () => number): () => void {
     cancelAnimationFrame(frame)
     frame = 0
   }
+}
+
+/** Scrolls a book by itself, on through its chapters. */
+export function scrollBook(view: View): () => void {
+  const { renderer } = view
+  let sinceAnchor = 0
+
+  return scrollSteadily((distance) => {
+    const atEnd = renderer.start + renderer.size >= renderer.viewSize - 1
+    // scrollBy() can't go further than a page from where next() last left it.
+    if (atEnd || sinceAnchor > renderer.size / 2) {
+      sinceAnchor = 0
+      return atEnd ? view.next() : view.next(1)
+    }
+    if (distance) renderer.scrollBy(distance, distance)
+    sinceAnchor += distance
+  })
 }

@@ -39,6 +39,7 @@
 
   /* size */
   --control-h: var(--s-7);   /* 40px: minimum height for anything clickable */
+  --icon: 20px;
   --border: 1px;
   --focus-w: 2px;
   --radius: 4px;

@@ -11,11 +11,13 @@ These are hard rules. A design or PR that breaks one needs an explicit exception
 3. **No eyebrow labels.** No small uppercase, letter-spaced or numbered labels (`01 SPACES`) above headings.
 4. **No gradients.** That includes background patterns built from `radial-gradient`/`linear-gradient`. Use flat fills only.
 5. **Tokens only.** Every margin, padding, gap, offset, font size and line height comes from `tokens.css`. No raw `px` or `em` values in components.
-6. **No tiny text or controls.** The smallest text is 14px (`--text-meta`), and only for metadata like anchors, counters and timestamps. Body and buttons are 16px. Anything clickable is at least 40px tall (`--control-h`). Going smaller needs a written reason.
+6. **Documents are the reader's.** Inside a document, the font, sizes, spacing and colors come from the reading settings and not from tokens. Everything around it follows these rules.
+7. **No rows of text buttons.** Toolbars and headers use icon buttons, and what's used less often goes into a menu. Text is for menu items, choices and the one main action of a message.
+8. **No tiny text or controls.** The smallest text is 14px (`--text-meta`), and only for metadata like anchors, counters and timestamps. Body and buttons are 16px. Anything clickable is at least 40px tall (`--control-h`). Going smaller needs a written reason.
 
 ## Direction
 
-Feels like a printed notebook. It uses neutral graphite paper, near-black ink and almost no color. User documents bring the color, and the app stays out of the way. Structure comes from type size and weight, not from boxes, shadows or icons.
+Feels like a printed notebook. It uses neutral graphite paper, near-black ink and almost no color. User documents bring the color, and the app stays out of the way. Structure comes from type size and weight, not from boxes or shadows. Icons are for actions, never decoration.
 
 ## Typography
 
@@ -71,8 +73,13 @@ The 4px base gives `--s-1` to `--s-9`: `4, 8, 12, 16, 24, 32, 40, 48, 64`. Nothi
 See them in [`design/system.html`](design/system.html).
 
 - **Button**: primary (ink fill), outline, plain, focus and disabled. 16px text, 40px minimum height, `--s-4` horizontal padding.
-- **Menu**: a semibold button with a chevron that opens a list on `--sheet` with a 1px `--rule` border. The chosen item has a check mark, and actions sit below a rule.
-- **Toolbar**: a row of plain buttons. The active one is pressed (ink fill).
+- **Icon button**: a 40px square with a [Lucide](https://lucide.dev) icon (`--icon`, 20px, 1.5 stroke). Its label shows as a tooltip and is what screen readers say.
+- **Menu**: a semibold button with a chevron, or an icon button, that opens a list on `--sheet` with a 1px `--rule` border. The chosen item has a check mark. Actions have an icon and sit below a rule.
+- **Toolbar**: a few icon buttons and a More menu for the rest. The active button is pressed (ink fill).
+- **Tabs**: a row of icon buttons that splits a long panel into groups, with the open group's name as its heading.
+- **Choice**: a label with a row of buttons on the same line, one of them pressed.
+- **Slider**: a label, a range input and its value as meta, on one line.
+- **Panel**: `--sidebar-w` wide on `--panel`, at the right of the document. One is open at a time.
 - **Title**: an h2 with metadata such as `5 / 10` right-aligned on the same baseline.
 - **Tree**: 16px items with 1px `--rule` guides. The active item is semibold and underlined.
 - **Sheet on canvas**: a document on the canvas. Comments sit beside it, or wrap below it when there isn't room.

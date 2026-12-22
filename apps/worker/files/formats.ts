@@ -3,6 +3,11 @@
 const formats: Record<string, { format: string; mime: string }> = {
   pdf: { format: 'pdf', mime: 'application/pdf' },
   epub: { format: 'epub', mime: 'application/epub+zip' },
+  mobi: { format: 'mobi', mime: 'application/x-mobipocket-ebook' },
+  azw: { format: 'mobi', mime: 'application/vnd.amazon.ebook' },
+  azw3: { format: 'mobi', mime: 'application/vnd.amazon.ebook' },
+  fb2: { format: 'fb2', mime: 'application/x-fictionbook+xml' },
+  cbz: { format: 'cbz', mime: 'application/vnd.comicbook+zip' },
   docx: { format: 'docx', mime: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' },
   html: { format: 'html', mime: 'text/html; charset=utf-8' },
   htm: { format: 'html', mime: 'text/html; charset=utf-8' },

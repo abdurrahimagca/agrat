@@ -4,7 +4,7 @@ import { Failure } from '../lib/errors'
 import { uuidv7 } from '../lib/id'
 import type { Created } from '../lib/schemas'
 import { requireSpace } from '../spaces/service'
-import type { Destination, ItemList, NewItem } from './schemas'
+import type { Destination, ItemList, NewItem, ReadingPosition } from './schemas'
 
 /** Every live item in the space as a flat list, folders first. The client builds the tree from parent_id. */
 export async function listItems(db: Database, userId: string, spaceId: string): Promise<ItemList> {
@@ -16,6 +16,8 @@ export async function listItems(db: Database, userId: string, spaceId: string): 
       kind: items.kind,
       format: items.format,
       name: items.name,
+      position: items.position,
+      progress: items.progress,
       updated_at: items.updated_at,
     })
     .from(items)
@@ -38,6 +40,16 @@ export async function createItem(db: Database, userId: string, item: NewItem): P
     updated_at: now,
   })
   return { id }
+}
+
+/** Remembers where the user stopped reading. Leaves updated_at alone, because the item itself didn't change. */
+export async function savePosition(db: Database, userId: string, itemId: string, at: ReadingPosition) {
+  const saved = await db
+    .update(items)
+    .set(at)
+    .where(and(eq(items.id, itemId), eq(items.user_id, userId), isLive()))
+    .returning({ id: items.id })
+  if (!saved.length) throw new Failure(404, 'not_found')
 }
 
 /** Throws unless the space is the user's own and the parent, if any, is a live folder in the same space and area. */

@@ -1,10 +1,10 @@
 import { Hono } from 'hono'
 import type { AppContext } from '../env'
-import { doc, input, json } from '../lib/http'
+import { doc, empty, input, json } from '../lib/http'
 import { Created } from '../lib/schemas'
 import { SpaceParams } from '../spaces/schemas'
-import { ItemList, NewItem } from './schemas'
-import { createItem, listItems } from './service'
+import { ItemList, ItemParams, NewItem, ReadingPosition } from './schemas'
+import { createItem, listItems, savePosition } from './service'
 
 export const items = new Hono<AppContext>()
   .get(
@@ -29,4 +29,20 @@ export const items = new Hono<AppContext>()
     }),
     input('json', NewItem),
     async (c) => c.json(await createItem(c.var.db, c.var.user.id, c.req.valid('json')), 201),
+  )
+  .put(
+    '/items/:itemId/position',
+    doc({
+      id: 'savePosition',
+      summary: 'Remember where the user stopped reading',
+      tag: 'items',
+      responses: { 204: empty('Saved') },
+      errors: [404],
+    }),
+    input('param', ItemParams),
+    input('json', ReadingPosition),
+    async (c) => {
+      await savePosition(c.var.db, c.var.user.id, c.req.valid('param').itemId, c.req.valid('json'))
+      return c.body(null, 204)
+    },
   )

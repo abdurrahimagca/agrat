@@ -1,5 +1,6 @@
 <!-- The menu that switches between spaces and creates new ones. -->
 <script lang="ts">
+  import Plus from '@lucide/svelte/icons/plus'
   import type { Space } from './api'
   import NameInput from './NameInput.svelte'
   import Menu from './ui/Menu.svelte'
@@ -28,7 +29,7 @@
       choices={spaces.map((space) => ({ value: space.id, label: space.name }))}
       chosen={open.id}
       onchoose={onopen}
-      actions={[{ label: 'New space', onselect: () => (creating = true) }]}
+      actions={[{ label: 'New space', icon: Plus, onselect: () => (creating = true) }]}
     />
   {/if}
 </nav>

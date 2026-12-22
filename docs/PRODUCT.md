@@ -34,7 +34,7 @@ Reading and thinking happen in different apps. The PDF is in a viewer, the notes
 
 ## Formats (v1 target)
 
-- **Read and annotate:** PDF, EPUB, HTML, DOCX
+- **Read and annotate:** PDF, EPUB, MOBI, AZW3, FB2, HTML, DOCX
 - **Read, write and annotate:** Markdown, plain text, CSV
 - **Draw:** sketches, images, shapes
 - **Diagrams as source:** Mermaid, PlantUML (edit source, inspect render, comment on nodes)

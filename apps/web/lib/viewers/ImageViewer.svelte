@@ -1,10 +1,12 @@
 <!-- An image that starts with all of it in view. Zoom with the buttons, a pinch, or Ctrl or ⌘ and the wheel. -->
 <script lang="ts">
   import { tick } from 'svelte'
+  import { contentUrl, type Item } from '../api'
   import Message from '../Message.svelte'
   import Zoom, { clampZoom } from '../ui/Zoom.svelte'
+  import Frame from './Frame.svelte'
 
-  let { src, name }: { src: string; name: string } = $props()
+  let { file }: { file: Item } = $props()
 
   let canvas = $state() as HTMLElement
   let fullWidth = $state(0) // The image's real width, once it has loaded.
@@ -36,24 +38,27 @@
   }
 </script>
 
-{#if failed}
-  <Message text="Can't show this image" />
-{:else}
-  <div class="viewer">
-    <Zoom {zoom} onzoom={zoomTo} />
+<Frame {file}>
+  {#snippet tools()}
+    {#if !failed}<Zoom {zoom} onzoom={zoomTo} />{/if}
+  {/snippet}
+  {#if failed}
+    <Message text="Can't show this image" />
+  {:else}
     <div class="canvas" bind:this={canvas} {onwheel}>
-      <img {src} alt={name} hidden={!fullWidth} style:width="{fullWidth * zoom}px" {onload} onerror={() => (failed = true)} />
+      <img
+        src={contentUrl(file.id)}
+        alt={file.name}
+        hidden={!fullWidth}
+        style:width="{fullWidth * zoom}px"
+        {onload}
+        onerror={() => (failed = true)}
+      />
     </div>
-  </div>
-{/if}
+  {/if}
+</Frame>
 
 <style>
-  .viewer {
-    display: grid;
-    grid-template-rows: auto minmax(0, 1fr);
-    gap: var(--s-2);
-    min-width: 0;
-  }
   .canvas {
     display: flex;
     overflow: auto;

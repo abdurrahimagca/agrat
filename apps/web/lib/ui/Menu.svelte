@@ -1,38 +1,61 @@
 <!--
   A button that opens a menu, built on Bits UI. It can hold choices (one is checked), actions, or both:
 
-  <Menu label="Personal" {choices} chosen={id} onchoose={open} actions={[{ label: 'New space', onselect: create }]} />
+  <Menu label="Personal" {choices} chosen={id} onchoose={open} actions={[{ label: 'New space', icon: Plus, onselect: create }]} />
+
+  With an icon, the button shows that instead of its label.
 -->
+<script module lang="ts">
+  import type { Component } from 'svelte'
+
+  export type Action = {
+    label: string
+    icon: Component
+    onselect?: () => void
+    /** Makes it a link instead. */
+    link?: { href: string; download?: string; target?: '_blank' }
+  }
+</script>
+
 <script lang="ts">
+  import Check from '@lucide/svelte/icons/check'
+  import ChevronDown from '@lucide/svelte/icons/chevron-down'
   import { DropdownMenu } from 'bits-ui'
+  import IconButton from './IconButton.svelte'
 
   let {
     label,
+    icon,
     choices = [],
     chosen,
     onchoose,
     actions = [],
   }: {
     label: string
+    icon?: Component
     choices?: { value: string; label: string }[]
     chosen?: string
     onchoose?: (value: string) => void
-    actions?: { label: string; onselect: () => void }[]
+    actions?: Action[]
   } = $props()
 </script>
 
 <DropdownMenu.Root>
   <DropdownMenu.Trigger>
     {#snippet child({ props })}
-      <button {...props} class="btn trigger">
-        <span class="text">{label}</span>
-        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10l5 5 5-5" /></svg>
-      </button>
+      {#if icon}
+        <IconButton {...props} {icon} {label} />
+      {:else}
+        <button {...props} class="btn trigger">
+          <span class="text">{label}</span>
+          <ChevronDown />
+        </button>
+      {/if}
     {/snippet}
   </DropdownMenu.Trigger>
 
   <DropdownMenu.Portal>
-    <DropdownMenu.Content align="start">
+    <DropdownMenu.Content align={icon ? 'end' : 'start'}>
       {#snippet child({ wrapperProps, props })}
         <div {...wrapperProps}>
           <div {...props} class="menu">
@@ -43,7 +66,7 @@
                     <div {...props} class="item">
                       <span class="text">{choice.label}</span>
                       {#if checked}
-                        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>
+                        <Check />
                       {/if}
                     </div>
                   {/snippet}
@@ -55,10 +78,13 @@
               <hr />
             {/if}
 
-            {#each actions as action (action.label)}
-              <DropdownMenu.Item onSelect={action.onselect}>
+            {#each actions as { label, icon: Icon, onselect, link } (label)}
+              <DropdownMenu.Item onSelect={onselect}>
                 {#snippet child({ props })}
-                  <div {...props} class="item">{action.label}</div>
+                  <svelte:element this={link ? 'a' : 'div'} {...props} {...link} class="item action">
+                    <Icon />
+                    <span class="text">{label}</span>
+                  </svelte:element>
                 {/snippet}
               </DropdownMenu.Item>
             {/each}
@@ -78,9 +104,6 @@
     margin-left: calc(-1 * var(--s-3)); /* Lines the label up with the text around it. */
     padding: 0 var(--s-3);
     font-weight: var(--weight-semibold);
-  }
-  .trigger .icon {
-    color: var(--ink-3);
   }
   .menu {
     min-width: var(--comment-w);
@@ -103,6 +126,11 @@
     border-radius: var(--radius);
     cursor: pointer;
   }
+  .action {
+    justify-content: start;
+    color: inherit;
+    text-decoration: none;
+  }
   .item[data-highlighted] {
     background: var(--panel);
   }
@@ -113,16 +141,6 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-  }
-  .icon {
-    flex: none;
-    width: var(--s-4);
-    height: var(--s-4);
-    fill: none;
-    stroke: currentColor;
-    stroke-width: 1.5;
-    stroke-linecap: round;
-    stroke-linejoin: round;
   }
   hr {
     margin: var(--s-1) 0;

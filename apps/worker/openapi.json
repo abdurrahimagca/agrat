@@ -32,6 +32,158 @@
             "minimum": -9007199254740991,
             "maximum": 9007199254740991
           },
+          "reader_settings": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "theme": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 64
+                  },
+                  "themes": {
+                    "maxItems": 50,
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 64
+                        },
+                        "name": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 40
+                        },
+                        "background": {
+                          "type": "string",
+                          "pattern": "^#[0-9a-f]{6}$"
+                        },
+                        "text": {
+                          "type": "string",
+                          "pattern": "^#[0-9a-f]{6}$"
+                        },
+                        "link": {
+                          "type": "string",
+                          "pattern": "^#[0-9a-f]{6}$"
+                        },
+                        "image_id": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 64
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "An image in the library"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "name",
+                        "background",
+                        "text",
+                        "link",
+                        "image_id"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "font": {
+                    "type": "string",
+                    "maxLength": 100
+                  },
+                  "size": {
+                    "type": "number",
+                    "minimum": 10,
+                    "maximum": 60
+                  },
+                  "weight": {
+                    "type": "number",
+                    "minimum": 300,
+                    "maximum": 800
+                  },
+                  "line_height": {
+                    "type": "number",
+                    "minimum": 1,
+                    "maximum": 3
+                  },
+                  "letter_spacing": {
+                    "type": "number",
+                    "minimum": -0.05,
+                    "maximum": 0.3
+                  },
+                  "align": {
+                    "type": "string",
+                    "enum": [
+                      "original",
+                      "left",
+                      "justify"
+                    ]
+                  },
+                  "hyphens": {
+                    "type": "boolean"
+                  },
+                  "paragraph_gap": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 3
+                  },
+                  "indent": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 5
+                  },
+                  "layout": {
+                    "type": "string",
+                    "enum": [
+                      "pages",
+                      "scroll"
+                    ]
+                  },
+                  "columns": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 3
+                  },
+                  "width": {
+                    "type": "number",
+                    "minimum": 300,
+                    "maximum": 1600
+                  },
+                  "margin": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 200
+                  },
+                  "animated": {
+                    "type": "boolean"
+                  },
+                  "ruler": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 10,
+                    "description": "How many lines the reading ruler shows. 0 is off"
+                  },
+                  "scroll_speed": {
+                    "type": "number",
+                    "minimum": 5,
+                    "maximum": 200
+                  }
+                },
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "created_at": {
             "type": "integer",
             "minimum": -9007199254740991,
@@ -43,6 +195,7 @@
           "email",
           "name",
           "bytes_used",
+          "reader_settings",
           "created_at"
         ],
         "additionalProperties": false
@@ -150,6 +303,24 @@
           "name": {
             "type": "string"
           },
+          "position": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "progress": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": -140737488355328,
+                "maximum": 140737488355327
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "updated_at": {
             "type": "integer",
             "minimum": -9007199254740991,
@@ -163,6 +334,8 @@
           "kind",
           "format",
           "name",
+          "position",
+          "progress",
           "updated_at"
         ],
         "additionalProperties": false
@@ -210,6 +383,189 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/me/reader-settings": {
+      "put": {
+        "operationId": "saveReaderSettings",
+        "summary": "Replace how documents look while reading",
+        "tags": [
+          "account"
+        ],
+        "responses": {
+          "204": {
+            "description": "Saved"
+          },
+          "400": {
+            "description": "Invalid input. issues lists each failing field",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "theme": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 64
+                  },
+                  "themes": {
+                    "maxItems": 50,
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 64
+                        },
+                        "name": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 40
+                        },
+                        "background": {
+                          "type": "string",
+                          "pattern": "^#[0-9a-f]{6}$"
+                        },
+                        "text": {
+                          "type": "string",
+                          "pattern": "^#[0-9a-f]{6}$"
+                        },
+                        "link": {
+                          "type": "string",
+                          "pattern": "^#[0-9a-f]{6}$"
+                        },
+                        "image_id": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 64
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "An image in the library"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "name",
+                        "background",
+                        "text",
+                        "link",
+                        "image_id"
+                      ]
+                    }
+                  },
+                  "font": {
+                    "type": "string",
+                    "maxLength": 100
+                  },
+                  "size": {
+                    "type": "number",
+                    "minimum": 10,
+                    "maximum": 60
+                  },
+                  "weight": {
+                    "type": "number",
+                    "minimum": 300,
+                    "maximum": 800
+                  },
+                  "line_height": {
+                    "type": "number",
+                    "minimum": 1,
+                    "maximum": 3
+                  },
+                  "letter_spacing": {
+                    "type": "number",
+                    "minimum": -0.05,
+                    "maximum": 0.3
+                  },
+                  "align": {
+                    "type": "string",
+                    "enum": [
+                      "original",
+                      "left",
+                      "justify"
+                    ]
+                  },
+                  "hyphens": {
+                    "type": "boolean"
+                  },
+                  "paragraph_gap": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 3
+                  },
+                  "indent": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 5
+                  },
+                  "layout": {
+                    "type": "string",
+                    "enum": [
+                      "pages",
+                      "scroll"
+                    ]
+                  },
+                  "columns": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 3
+                  },
+                  "width": {
+                    "type": "number",
+                    "minimum": 300,
+                    "maximum": 1600
+                  },
+                  "margin": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 200
+                  },
+                  "animated": {
+                    "type": "boolean"
+                  },
+                  "ruler": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 10,
+                    "description": "How many lines the reading ruler shows. 0 is off"
+                  },
+                  "scroll_speed": {
+                    "type": "number",
+                    "minimum": 5,
+                    "maximum": 200
+                  }
                 }
               }
             }
@@ -471,6 +827,87 @@
         }
       }
     },
+    "/items/{itemId}/position": {
+      "put": {
+        "operationId": "savePosition",
+        "summary": "Remember where the user stopped reading",
+        "tags": [
+          "items"
+        ],
+        "responses": {
+          "204": {
+            "description": "Saved"
+          },
+          "400": {
+            "description": "Invalid input. issues lists each failing field",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found, or not yours",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "in": "path",
+            "name": "itemId",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            },
+            "required": true
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "position": {
+                    "type": "string",
+                    "maxLength": 2000
+                  },
+                  "progress": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 1
+                  }
+                },
+                "required": [
+                  "position",
+                  "progress"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
     "/files": {
       "post": {
         "operationId": "uploadFile",
@@ -660,6 +1097,73 @@
           },
           "416": {
             "description": "The range is outside the file",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "in": "path",
+            "name": "itemId",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            },
+            "required": true
+          }
+        ]
+      }
+    },
+    "/items/{itemId}/page": {
+      "get": {
+        "operationId": "getPage",
+        "summary": "An HTML file as a sandboxed page that runs its scripts",
+        "tags": [
+          "files"
+        ],
+        "responses": {
+          "200": {
+            "description": "The page",
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "304": {
+            "description": "Not modified"
+          },
+          "400": {
+            "description": "Invalid input. issues lists each failing field",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found, or not yours",
             "content": {
               "application/json": {
                 "schema": {

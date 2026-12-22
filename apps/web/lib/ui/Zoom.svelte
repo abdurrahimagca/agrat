@@ -8,19 +8,22 @@
 </script>
 
 <script lang="ts">
+  import Minus from '@lucide/svelte/icons/minus'
+  import Plus from '@lucide/svelte/icons/plus'
+  import IconButton from './IconButton.svelte'
+
   let { zoom, onzoom }: { zoom: number; onzoom: (zoom: number) => void } = $props()
 </script>
 
 <div role="group" aria-label="Zoom">
-  <button class="btn" aria-label="Zoom out" disabled={zoom <= MIN} onclick={() => onzoom(clampZoom(zoom / STEP))}>−</button>
+  <IconButton icon={Minus} label="Zoom out" disabled={zoom <= MIN} onclick={() => onzoom(clampZoom(zoom / STEP))} />
   <button class="btn percent" aria-label="Actual size" onclick={() => onzoom(1)}>{Math.round(zoom * 100)}%</button>
-  <button class="btn" aria-label="Zoom in" disabled={zoom >= MAX} onclick={() => onzoom(clampZoom(zoom * STEP))}>+</button>
+  <IconButton icon={Plus} label="Zoom in" disabled={zoom >= MAX} onclick={() => onzoom(clampZoom(zoom * STEP))} />
 </div>
 
 <style>
   div {
     display: flex;
-    justify-content: end;
   }
   .percent {
     font-variant-numeric: tabular-nums;

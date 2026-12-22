@@ -93,3 +93,17 @@ test('uploads count towards the bytes used', async () => {
   await upload('Count.txt', '12345')
   expect(await used()).toBe(before + 5)
 })
+
+test('an HTML file runs as a page of its own, and nothing else does', async () => {
+  const page = (itemId: string, user = alice) => user.items[':itemId'].page.$get({ param: { itemId } })
+  const id = await upload('App.html', '<script>1</script>')
+  const res = await page(id)
+  expect(res.headers.get('content-type')).toBe('text/html; charset=utf-8')
+  expect(res.headers.get('content-disposition')).toBeNull()
+  const policy = res.headers.get('content-security-policy')!
+  expect(policy).toMatch(/^sandbox .*allow-scripts/)
+  expect(policy).not.toContain('allow-same-origin') // It would run as the app.
+
+  expect((await page(id, bob)).status).toBe(404)
+  expect((await page(await upload('Drawing.svg', '<svg/>'))).status).toBe(404)
+})

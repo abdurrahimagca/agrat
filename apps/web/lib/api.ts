@@ -2,7 +2,7 @@
 import { hc, type ClientResponse } from 'hono/client'
 import type { AppType, ErrorCode } from '@agrat/worker/api'
 
-export type { Destination, Item, NewItem, Space } from '@agrat/worker/api'
+export type { Destination, Item, NewItem, ReaderSettings, Space, Theme } from '@agrat/worker/api'
 
 export class ApiError extends Error {
   constructor(

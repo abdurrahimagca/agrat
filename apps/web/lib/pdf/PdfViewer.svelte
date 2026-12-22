@@ -8,7 +8,7 @@
   import Search from '@lucide/svelte/icons/search'
   import TableOfContents from '@lucide/svelte/icons/table-of-contents'
   import { onMount, type Component } from 'svelte'
-  import { contentUrl, type Item } from '../api'
+  import type { Item } from '../api'
   import Message from '../Message.svelte'
   import { trackPosition } from '../position'
   import Appearance from '../reader/Appearance.svelte'
@@ -55,7 +55,7 @@
   const position = trackPosition(file)
 
   onMount(() => {
-    const opened = new Pdf(container, contentUrl(file.id))
+    const opened = new Pdf(container, file)
     pdf = opened
     opened
       .open(file.position, (place) => position.set(place, opened.page / opened.pageCount))
@@ -160,7 +160,7 @@
 
 {#snippet progress()}
   <Progress
-    label={heading?.label ?? ''}
+    label={pdf!.scans.reading === pdf!.page ? 'Reading text' : (heading?.label ?? '')}
     value={(pdf!.page - 1) / Math.max(1, pdf!.pageCount - 1)}
     text="{pdf!.page} / {pdf!.pageCount}"
     onseek={(value) => pdf!.goToPage(1 + Math.round(value * (pdf!.pageCount - 1)))}

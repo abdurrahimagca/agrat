@@ -3,6 +3,7 @@ import * as pdfjs from 'pdfjs-dist/legacy/build/pdf.mjs'
 import worker from 'pdfjs-dist/legacy/build/pdf.worker.min.mjs?url'
 import {
   EventBus,
+  FindState,
   LinkTarget,
   PDFFindController,
   PDFLinkService,
@@ -11,7 +12,9 @@ import {
   SpreadMode,
 } from 'pdfjs-dist/legacy/web/pdf_viewer.mjs'
 import 'pdfjs-dist/legacy/web/pdf_viewer.css'
+import { contentUrl, type Item } from '../api'
 import { outlineOf, type Heading } from './outline'
+import { Scans } from './scans.svelte'
 
 pdfjs.GlobalWorkerOptions.workerSrc = worker
 
@@ -30,8 +33,12 @@ export class Pdf {
   zoom = $state(1)
   outline = $state.raw<Heading[]>([])
   matches = $state.raw({ current: 0, total: 0 })
+  /** Whether a search is still looking for its first match. */
+  searching = $state(false)
   /** Set while the file waits for its password. */
   password = $state<'needed' | 'wrong' | null>(null)
+
+  readonly scans: Scans
 
   readonly #events = new EventBus()
   readonly #links = new PDFLinkService({ eventBus: this.#events, externalLinkTarget: LinkTarget.BLANK })
@@ -43,8 +50,9 @@ export class Pdf {
 
   constructor(
     private readonly container: HTMLDivElement,
-    url: string,
+    file: Item,
   ) {
+    this.scans = new Scans(file.id, () => this.page)
     this.#viewer = new PDFViewer({
       container,
       eventBus: this.#events,
@@ -57,7 +65,7 @@ export class Pdf {
     this.#links.setViewer(this.#viewer)
 
     this.#loading = pdfjs.getDocument({
-      url,
+      url: contentUrl(file.id),
       rangeChunkSize: CHUNK,
       disableAutoFetch: true,
       disableStream: true, // Otherwise it downloads everything anyway.
@@ -76,12 +84,14 @@ export class Pdf {
     for (const event of ['updatefindmatchescount', 'updatefindcontrolstate']) {
       this.#events.on(event, (e: { matchesCount: Pdf['matches'] }) => (this.matches = e.matchesCount))
     }
+    this.#events.on('updatefindcontrolstate', (e: { state: number }) => (this.searching = e.state === FindState.PENDING))
     this.#listenForZoom()
   }
 
   /** Opens the file at the given place. Calls onmove with every new one. */
   async open(place: string | null, onmove: (place: string) => void) {
     const document = await this.#loading.promise
+    this.scans.attach(document)
     const ready = new Promise((resolve) => this.#events.on('pagesinit', resolve, { once: true }))
     this.#viewer.setDocument(document)
     this.#links.setDocument(document)
@@ -98,6 +108,7 @@ export class Pdf {
 
   close() {
     this.#closed.abort()
+    this.scans.stop()
     this.#viewer.cleanup()
     this.#loading.destroy()
   }

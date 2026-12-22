@@ -35,8 +35,11 @@
 </div>
 {#if searched}
   <p class="meta" role="status">
-    {pdf.matches.total ? `${pdf.matches.current} / ${pdf.matches.total}` : 'No matches'}
+    {#if pdf.matches.total}{pdf.matches.current} / {pdf.matches.total}{:else if !pdf.searching}No matches{/if}
   </p>
+  {#if pdf.scans.reading}
+    <p class="meta">Reading page {pdf.scans.reading} of {pdf.pageCount}</p>
+  {/if}
 {/if}
 
 <style>

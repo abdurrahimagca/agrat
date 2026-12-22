@@ -175,6 +175,17 @@
                     "type": "number",
                     "minimum": 5,
                     "maximum": 200
+                  },
+                  "pdf_layout": {
+                    "type": "string",
+                    "enum": [
+                      "scroll",
+                      "pages"
+                    ]
+                  },
+                  "two_pages": {
+                    "type": "boolean",
+                    "description": "Show the pages of a PDF in pairs"
                   }
                 },
                 "additionalProperties": false
@@ -565,6 +576,17 @@
                     "type": "number",
                     "minimum": 5,
                     "maximum": 200
+                  },
+                  "pdf_layout": {
+                    "type": "string",
+                    "enum": [
+                      "scroll",
+                      "pages"
+                    ]
+                  },
+                  "two_pages": {
+                    "type": "boolean",
+                    "description": "Show the pages of a PDF in pairs"
                   }
                 }
               }

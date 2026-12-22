@@ -21,6 +21,8 @@ const DEFAULTS: Required<ReaderSettings> = {
   animated: true,
   ruler: 0,
   scroll_speed: 30,
+  pdf_layout: 'scroll',
+  two_pages: false,
 }
 
 const SAVE_DELAY = 1000

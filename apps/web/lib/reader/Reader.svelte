@@ -2,27 +2,27 @@
 <script lang="ts">
   import ALargeSmall from '@lucide/svelte/icons/a-large-small'
   import Maximize from '@lucide/svelte/icons/maximize'
-  import Pause from '@lucide/svelte/icons/pause'
-  import Play from '@lucide/svelte/icons/play'
   import SearchIcon from '@lucide/svelte/icons/search'
   import TableOfContents from '@lucide/svelte/icons/table-of-contents'
   import type { Place, View } from 'foliate-js/view.js'
   import { onMount, type Component } from 'svelte'
-  import { contentUrl, type Item } from '../api'
+  import type { Item } from '../api'
   import Message from '../Message.svelte'
   import { trackPosition } from '../position'
   import IconButton from '../ui/IconButton.svelte'
   import Frame from '../viewers/Frame.svelte'
   import Appearance from './Appearance.svelte'
-  import { autoScroll } from './auto-scroll'
+  import AutoScroll from './AutoScroll.svelte'
+  import { scrollBook } from './auto-scroll'
   import Contents from './Contents.svelte'
   import { hideTaps, listen, type ReaderInput } from './input'
+  import Layout from './Layout.svelte'
   import { openBook } from './open'
+  import Progress from './Progress.svelte'
   import Ruler from './Ruler.svelte'
   import Search from './Search.svelte'
   import { settings } from './settings.svelte'
   import { documentStyles } from './styles'
-  import { isDark } from './themes'
 
   let { file }: { file: Item } = $props()
 
@@ -48,6 +48,7 @@
   const position = trackPosition(file)
 
   onMount(() => {
+    listen(area, area, input)
     const opening = open()
     opening.catch((err) => {
       console.error(err)
@@ -103,7 +104,7 @@
   }
 
   $effect(() => {
-    if (view && playing && scrolls) return autoScroll(view, () => settings.current.scroll_speed)
+    if (view && playing && scrolls) return scrollBook(view)
   })
 
   // In focus mode the chapter and progress are printed at the foot of the page, like in a book.
@@ -184,6 +185,22 @@
   <IconButton {icon} {label} pressed={panel === name} onclick={() => show(name)} />
 {/snippet}
 
+{#snippet side()}
+  {#if panel === 'contents'}
+    <Contents items={toc} current={place?.tocItem} onopen={(item) => view?.goTo(item.href)} />
+  {:else if panel === 'search'}
+    <Search view={view!} />
+  {:else}
+    <Appearance />
+  {/if}
+{/snippet}
+
+{#snippet progress()}
+  <Progress label={chapter} value={place!.fraction} text={percent} onseek={(fraction) => view?.goToFraction(fraction)}>
+    {#if scrolls}<AutoScroll bind:playing />{/if}
+  </Progress>
+{/snippet}
+
 <Frame {file} bind:focused {controls}>
   {#snippet tools()}
     {#if view}
@@ -197,126 +214,20 @@
   {#if failed}
     <Message text="Can't open this file" />
   {:else}
-    <div class={['reader', { focused, controls }]}>
-      <div
-        class="area"
-        bind:this={area}
-        {@attach (node) => listen(node, node, input)}
-        style:background-color={theme.background}
-        style:background-image={theme.image_id && `url(${contentUrl(theme.image_id)})`}
-        style:color={theme.text}
-        style:color-scheme={isDark(theme) ? 'dark' : 'light'}
-        style:--dim="color-mix(in srgb, {theme.background} 75%, transparent)"
-      >
-        {#if settings.current.ruler}
-          <Ruler y={pointer} height={settings.current.ruler * settings.current.size * settings.current.line_height} />
-        {/if}
-      </div>
-
-      {#if panel && view}
-        <aside>
-          {#if panel === 'contents'}
-            <Contents items={toc} current={place?.tocItem} onopen={(item) => view?.goTo(item.href)} />
-          {:else if panel === 'search'}
-            <Search {view} />
-          {:else}
-            <Appearance />
-          {/if}
-        </aside>
+    <Layout {focused} {controls} bind:area panel={view && panel ? side : undefined} footer={place ? progress : undefined}>
+      {#if settings.current.ruler}
+        <Ruler y={pointer} height={settings.current.ruler * settings.current.size * settings.current.line_height} />
       {/if}
-
-      {#if place && (!focused || controls)}
-        <footer>
-          <span class="meta chapter">{chapter}</span>
-          <input
-            type="range"
-            aria-label="Progress"
-            min="0"
-            max="1"
-            step="0.001"
-            value={place.fraction}
-            onchange={(e) => view?.goToFraction(e.currentTarget.valueAsNumber)}
-          />
-          <span class="end">
-            <span class="meta">{percent}</span>
-            {#if scrolls}
-              <IconButton
-                icon={playing ? Pause : Play}
-                label={playing ? 'Pause scrolling' : 'Scroll automatically'}
-                onclick={() => (playing = !playing)}
-              />
-            {/if}
-          </span>
-        </footer>
-      {/if}
-    </div>
+    </Layout>
   {/if}
 </Frame>
 
 <style>
-  .reader {
-    position: relative;
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    grid-template-rows: minmax(0, 1fr) auto;
-    min-height: 0;
-  }
-  .area {
-    position: relative;
-    overflow: hidden;
-    background-size: cover;
-    background-position: center;
-  }
-  .area :global(foliate-view) {
+  :global(foliate-view) {
     display: block;
     height: 100%;
   }
-  .area :global(foliate-view::part(foot)) {
+  :global(foliate-view::part(foot)) {
     font-size: var(--text-meta);
-  }
-  aside {
-    width: var(--sidebar-w);
-    padding: var(--s-4);
-    overflow-y: auto;
-    background: var(--panel);
-  }
-  footer {
-    grid-column: 1 / -1;
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) minmax(0, 1fr);
-    align-items: center;
-    gap: var(--s-4);
-    min-height: var(--control-h);
-  }
-  .end {
-    display: flex;
-    justify-content: end;
-    align-items: center;
-  }
-  .chapter {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-  input {
-    accent-color: var(--ink);
-  }
-  /* Over the text, so it doesn't move when the controls come and go. */
-  .focused footer {
-    position: absolute;
-    inset: auto 0 0;
-    padding: var(--s-2) var(--s-5);
-    background: var(--sheet);
-    border-top: var(--border) solid var(--rule);
-  }
-  .focused aside {
-    padding-block: calc(var(--s-9) + var(--s-4)); /* Clear of the controls. */
-  }
-  @media (max-width: 800px) {
-    aside {
-      position: absolute;
-      inset: 0 0 0 auto;
-      max-width: 100%;
-    }
   }
 </style>

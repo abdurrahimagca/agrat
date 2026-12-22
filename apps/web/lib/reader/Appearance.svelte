@@ -1,4 +1,4 @@
-<!-- Everything about how documents look while reading, in four groups. -->
+<!-- Everything about how documents look, in groups. The last ones depend on what's open. -->
 <script lang="ts">
   import BookOpen from '@lucide/svelte/icons/book-open'
   import Palette from '@lucide/svelte/icons/palette'
@@ -15,21 +15,42 @@
   import { settings } from './settings.svelte'
   import ThemePicker from './ThemePicker.svelte'
 
+  let { kind = 'book' }: { kind?: 'book' | 'pdf' } = $props()
+
   const now = $derived(settings.current)
   const font = $derived(fontChoices.find((f) => f.value === now.font) ?? fontChoices[0]!)
+
+  const theme = { name: 'Theme', icon: Palette }
+  const text = { name: 'Text', icon: Type }
+  const paragraphs = { name: 'Paragraphs', icon: Pilcrow }
+  const page = { name: 'Page', icon: BookOpen }
+  const tabs = $derived({ book: [theme, text, paragraphs, page], pdf: [theme, page] }[kind])
+
+  const layouts = [
+    { value: 'pages', label: 'Pages' },
+    { value: 'scroll', label: 'Scroll' },
+  ] as const
 
   const percent = (value: number) => `${Math.round(value * 100)}%`
   const lines = (value: number) => (value ? `${value} ${value === 1 ? 'line' : 'lines'}` : 'Off')
 </script>
 
-<Tabs
-  tabs={[
-    { name: 'Theme', icon: Palette },
-    { name: 'Text', icon: Type },
-    { name: 'Paragraphs', icon: Pilcrow },
-    { name: 'Page', icon: BookOpen },
-  ]}
->
+{#snippet speed()}
+  <Slider
+    label="Scroll speed"
+    value={now.scroll_speed}
+    min={5}
+    max={200}
+    step={5}
+    onchange={(scroll_speed) => settings.set({ scroll_speed })}
+  />
+{/snippet}
+
+{#snippet ruler()}
+  <Slider label="Reading ruler" value={now.ruler} min={0} max={8} step={1} format={lines} onchange={(ruler) => settings.set({ ruler })} />
+{/snippet}
+
+<Tabs {tabs}>
   {#snippet actions()}
     <IconButton icon={RotateCcw} label="Reset" onclick={() => settings.reset()} />
   {/snippet}
@@ -92,16 +113,13 @@
         onchange={(align) => settings.set({ align })}
       />
       <Toggle label="Hyphens" checked={now.hyphens} onchange={(hyphens) => settings.set({ hyphens })} />
+    {:else if kind === 'pdf'}
+      <Choice label="Layout" options={layouts} value={now.pdf_layout} onchange={(pdf_layout) => settings.set({ pdf_layout })} />
+      <Toggle label="Two pages" checked={now.two_pages} onchange={(two_pages) => settings.set({ two_pages })} />
+      {#if now.pdf_layout === 'scroll'}{@render speed()}{/if}
+      {@render ruler()}
     {:else}
-      <Choice
-        label="Layout"
-        options={[
-          { value: 'pages', label: 'Pages' },
-          { value: 'scroll', label: 'Scroll' },
-        ]}
-        value={now.layout}
-        onchange={(layout) => settings.set({ layout })}
-      />
+      <Choice label="Layout" options={layouts} value={now.layout} onchange={(layout) => settings.set({ layout })} />
       {#if now.layout === 'pages'}
         <Choice
           label="Columns"
@@ -111,18 +129,11 @@
         />
         <Toggle label="Slide pages" checked={now.animated} onchange={(animated) => settings.set({ animated })} />
       {:else}
-        <Slider
-          label="Scroll speed"
-          value={now.scroll_speed}
-          min={5}
-          max={200}
-          step={5}
-          onchange={(scroll_speed) => settings.set({ scroll_speed })}
-        />
+        {@render speed()}
       {/if}
       <Slider label="Line length" value={now.width} min={320} max={1400} step={20} onchange={(width) => settings.set({ width })} />
       <Slider label="Margin" value={now.margin} min={0} max={160} step={4} onchange={(margin) => settings.set({ margin })} />
-      <Slider label="Reading ruler" value={now.ruler} min={0} max={8} step={1} format={lines} onchange={(ruler) => settings.set({ ruler })} />
+      {@render ruler()}
     {/if}
   {/snippet}
 </Tabs>

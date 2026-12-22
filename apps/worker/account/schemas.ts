@@ -38,6 +38,8 @@ export const ReaderSettings = z
     animated: z.boolean(),
     ruler: z.number().int().min(0).max(10).describe('How many lines the reading ruler shows. 0 is off'),
     scroll_speed: z.number().min(5).max(200),
+    pdf_layout: z.enum(['scroll', 'pages']),
+    two_pages: z.boolean().describe('Show the pages of a PDF in pairs'),
   })
   .partial()
 export type ReaderSettings = z.output<typeof ReaderSettings>

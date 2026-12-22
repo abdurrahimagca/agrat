@@ -15,6 +15,13 @@
       "when": 1797939774469,
       "tag": "20261222114254_drop_sha256",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1797940613250,
+      "tag": "20261222115653_reading",
+      "breakpoints": true
     }
   ]
 }

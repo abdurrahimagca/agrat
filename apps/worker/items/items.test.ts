@@ -32,3 +32,18 @@ test('items: folders first, parents checked, other users see nothing', async () 
   const intoTheirs = await bob.items.$post({ json: { space_id: space.id, area: 'library', kind: 'note', name: 'x' } })
   expect(intoTheirs.status).toBe(404)
 })
+
+test('the reading position is remembered, for your own items only', async () => {
+  const space = (await (await alice.me.$get()).json()).spaces[0]!
+  const json = { space_id: space.id, area: 'library', kind: 'note', name: 'long read' } as const
+  const { id } = await (await alice.items.$post({ json })).json()
+  const save = (user: typeof alice, progress: number) =>
+    user.items[':itemId'].position.$put({ param: { itemId: id }, json: { position: 'epubcfi(/6/4)', progress } })
+
+  expect((await save(alice, 0.25)).status).toBe(204)
+  expect((await save(bob, 0.9)).status).toBe(404)
+  expect((await save(alice, 2)).status).toBe(400)
+
+  const { items } = await (await alice.spaces[':spaceId'].items.$get({ param: { spaceId: space.id } })).json()
+  expect(items.find((i) => i.id === id)).toMatchObject({ position: 'epubcfi(/6/4)', progress: 0.25 })
+})

@@ -3,11 +3,13 @@
 // Keys use the column names so rows pass straight through to API responses.
 // The item_text FTS5 table can't be described here. It lives in 0001_init.sql and search queries it with raw SQL.
 import { sql } from 'drizzle-orm'
+import type { ReaderSettings } from '../account/schemas'
 import {
   check,
   index,
   integer,
   primaryKey,
+  real,
   sqliteTable,
   text,
   unique,
@@ -35,6 +37,7 @@ export const users = sqliteTable('users', {
   email: text().notNull().unique(),
   name: text(),
   bytes_used: integer().notNull().default(0),
+  reader_settings: text({ mode: 'json' }).$type<ReaderSettings>(),
   created_at: integer().notNull(),
   deleted_at: integer(),
 })
@@ -105,6 +108,10 @@ export const items = sqliteTable(
     name: text().notNull(),
     mime: text(),
     current_version_id: text(),
+    /** Where the user stopped reading. What it holds depends on the format, such as an EPUB CFI. */
+    position: text(),
+    /** How much has been read, from 0 to 1. */
+    progress: real(),
     expires_at: integer(),
     created_at: integer().notNull(),
     updated_at: integer().notNull(),

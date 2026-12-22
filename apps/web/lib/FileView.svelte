@@ -1,43 +1,29 @@
-<!-- An opened file: its name, a download link and, for formats we can show, its contents. -->
+<!-- Opens a file in the viewer for its format. A file no viewer can open just shows its name and a download link. -->
 <script lang="ts">
   import { contentUrl, type Item } from './api'
+  import { BOOKS, IMAGES } from './formats'
+  import Frame from './viewers/Frame.svelte'
   import ImageViewer from './viewers/ImageViewer.svelte'
-
-  const IMAGES = ['png', 'jpg', 'gif', 'webp', 'avif', 'svg']
+  import PageViewer from './viewers/PageViewer.svelte'
 
   let { file }: { file: Item } = $props()
 
-  const url = $derived(contentUrl(file.id))
+  const format = $derived(file.format ?? '')
 </script>
 
-<article>
-  <header>
-    <h2>{file.name}</h2>
-    <a class="btn outline" href={url} download={file.name}>Download</a>
-  </header>
-
-  {#key url}
-    {#if IMAGES.includes(file.format ?? '')}
-      <ImageViewer src={url} name={file.name} />
-    {/if}
-  {/key}
-</article>
-
-<style>
-  article {
-    display: grid;
-    grid-template-rows: auto minmax(0, 1fr);
-    gap: var(--s-5);
-    height: 100%;
-  }
-  header {
-    display: flex;
-    justify-content: space-between;
-    align-items: start;
-    gap: var(--s-5);
-  }
-  h2 {
-    min-width: 0;
-    overflow-wrap: anywhere;
-  }
-</style>
+{#key file.id}
+  {#if BOOKS.includes(format)}
+    <!-- Loaded when it's first needed, because it's bigger than the rest of the app. -->
+    {#await import('./reader/Reader.svelte') then { default: Reader }}
+      <Reader {file} />
+    {/await}
+  {:else if format === 'html'}
+    <PageViewer {file} />
+  {:else}
+    <Frame {file}>
+      {#if IMAGES.includes(format)}
+        <ImageViewer src={contentUrl(file.id)} name={file.name} />
+      {/if}
+    </Frame>
+  {/if}
+{/key}

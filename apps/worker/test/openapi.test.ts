@@ -11,7 +11,10 @@ test('the OpenAPI document covers every route', async () => {
     '/files',
     '/items',
     '/items/{itemId}/content',
+    '/items/{itemId}/page',
+    '/items/{itemId}/position',
     '/me',
+    '/me/reader-settings',
     '/spaces',
     '/spaces/{spaceId}/items',
   ])

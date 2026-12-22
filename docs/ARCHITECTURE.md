@@ -41,10 +41,10 @@ apps/worker/
   db/          schema.ts: every table, written once
   lib/         shared pieces: http.ts (input, doc), errors.ts (Failure), schemas.ts, openapi.ts, id.ts
   auth/        Access JWT check, the requireUser middleware, first sign-in
-  account/     GET /me
+  account/     GET /me, and the reader settings
   spaces/      spaces
-  items/       the file tree
-  files/       uploading files, and serving their bytes
+  items/       the file tree, and where you stopped reading each file
+  files/       uploading files, serving their bytes, and running HTML files as pages
   test/        cross-cutting tests: schema drift, OpenAPI, the test client
 ```
 
@@ -74,8 +74,9 @@ lib/Section.svelte   Inbox or Library: title, buttons to add things, tree
 lib/Tree.svelte      one level of the file tree
 lib/NameInput.svelte asks for the name of something new
 lib/Message.svelte   a centered message with Retry
-lib/FileView.svelte  an opened file: name, download link and the viewer for its format
-lib/viewers/         one component per kind of file
+lib/FileView.svelte  picks the viewer for a file's format
+lib/viewers/         Frame.svelte (name, tools and focus mode around every file) and the image and HTML viewers
+lib/reader/          the reader for books and text, see Reading below
 lib/uploads.svelte.ts the files being uploaded; upload.ts sends one, UploadList.svelte shows them
 lib/drop.ts          lets files be dropped on an element
 lib/ui/              reusable controls styled with our tokens, such as Menu.svelte (built on Bits UI) and Zoom.svelte
@@ -128,16 +129,26 @@ The schema lives in [`apps/worker/db/schema.ts`](../apps/worker/db/schema.ts). M
 - **Owner:** sees guest comments in the app, marked as guest, and can delete them or block a guest. Turning comments off or revoking the share hides all guest comments from the share page.
 - **Guests' own comments:** a guest can edit or delete their own comments while their cookie is valid.
 
+## Reading
+
+EPUB, MOBI, AZW3, FB2, CBZ and TXT files all open in `apps/web/lib/reader/`, so they share themes, fonts, layouts, search and saved positions.
+
+- **foliate-js** renders the books. It loads one chapter at a time and makes pages with CSS columns. It's pinned to a commit of the author's repo, because the package with that name on npm was published by someone else.
+- **Text becomes a book.** `text.ts` splits a text file into chapters and `html-book.ts` turns those into something foliate-js can open. Any format we can turn into HTML can use the same reader.
+- **Looks:** `settings.svelte.ts` holds the settings and saves them to the account. `styles.ts` turns them into CSS for the book. The page inside the book is transparent, and the theme's color or picture is painted behind it.
+- **Position:** an EPUB CFI, which points at the text itself, so it survives another font or screen. It's saved on the item, along with how much has been read.
+- **Scripts in books don't run.** Books are shown inside the app's own origin, so `public/_headers` sets a `Content-Security-Policy` that only allows the app's own scripts. Pictures from other sites are blocked too.
+- **HTML files run as pages,** scripts included. `GET /items/:id/page` sends them with a `sandbox` policy that gives them an origin of their own, so they can't read the app, its cookies or the API, even when opened in their own tab.
+
 ## Rendering performance
 
-PDF and EPUB rendering are the core of the app. Rules for both:
+PDF rendering is the core of the app. Its rules:
 
 - **Render only what's visible.** Pages are virtualized: only the visible pages plus one on each side get a canvas, and the rest are sized placeholders. Scrolling a 900-page PDF costs the same as a 9-page one.
 - **Keep the main thread free.** pdf.js parses in its web worker. Text and annotation layers are built only for visible pages, after the canvas is painted.
 - **Stream, don't download.** The Worker serves files from R2 with HTTP `Range` support, so pdf.js loads only the bytes for the pages on screen. The first page should appear before the whole file has arrived.
 - **Sharp but bounded.** Canvases render at `devicePixelRatio`, capped by a pixel budget, so zooming doesn't run out of memory on Android. Re-rendering during pinch-zoom is debounced. A CSS transform covers the gap.
 - **Cache.** Recently rendered pages are kept as `ImageBitmap`s in a small LRU cache. Native apps keep downloaded files on disk, keyed by version id, so reopening a file costs no network.
-- **EPUB:** foliate-js, which loads one section at a time and paginates with CSS columns. The highlight follows the text when the font size changes.
 - **Budgets** (checked on a mid-range Android phone): first page under 1s on a warm cache, scrolling at 60fps, and memory under 300MB for a 500-page PDF.
 
 ## Open

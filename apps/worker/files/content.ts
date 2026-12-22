@@ -5,12 +5,18 @@ import { Failure } from '../lib/errors'
 import { formatOf } from './formats'
 import { parseRange } from './range'
 
-type StoredFile = { name: string; r2_key: string; size: number; version_id: string }
+type StoredFile = { name: string; format: string | null; r2_key: string; size: number; version_id: string }
 
 /** The current version of a file. Throws not_found unless it's the user's own live file. */
 export async function findFile(db: Database, userId: string, itemId: string): Promise<StoredFile> {
   const file = await db
-    .select({ name: items.name, r2_key: itemVersions.r2_key, size: itemVersions.size, version_id: itemVersions.id })
+    .select({
+      name: items.name,
+      format: items.format,
+      r2_key: itemVersions.r2_key,
+      size: itemVersions.size,
+      version_id: itemVersions.id,
+    })
     .from(items)
     .innerJoin(itemVersions, eq(itemVersions.id, items.current_version_id))
     .where(and(eq(items.id, itemId), eq(items.user_id, userId), isLive()))
@@ -48,6 +54,21 @@ export async function serveFile(bucket: R2Bucket, file: StoredFile, conditions: 
   if (!range) return new Response(object.body, { headers })
   headers.set('content-range', `bytes ${range.offset}-${range.offset + range.length - 1}/${file.size}`)
   return new Response(object.body, { status: 206, headers })
+}
+
+/**
+ * Serves an HTML file as a page that runs, scripts included. The sandbox gives it an origin of its own, so it can't
+ * read the user's cookies, storage or API, even when it's opened in its own tab.
+ */
+export async function servePage(bucket: R2Bucket, file: StoredFile, conditions: Conditions): Promise<Response> {
+  if (file.format !== 'html') throw new Failure(404, 'not_found')
+  const page = await serveFile(bucket, file, { ifNoneMatch: conditions.ifNoneMatch })
+  page.headers.delete('content-disposition')
+  page.headers.set(
+    'content-security-policy',
+    'sandbox allow-scripts allow-forms allow-modals allow-popups allow-popups-to-escape-sandbox allow-downloads allow-pointer-lock',
+  )
+  return page
 }
 
 /** encodeURIComponent leaves a few characters alone that aren't allowed in this header. */

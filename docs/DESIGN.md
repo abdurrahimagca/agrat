@@ -11,7 +11,8 @@ These are hard rules. A design or PR that breaks one needs an explicit exception
 3. **No eyebrow labels.** No small uppercase, letter-spaced or numbered labels (`01 SPACES`) above headings.
 4. **No gradients.** That includes background patterns built from `radial-gradient`/`linear-gradient`. Use flat fills only.
 5. **Tokens only.** Every margin, padding, gap, offset, font size and line height comes from `tokens.css`. No raw `px` or `em` values in components.
-6. **No tiny text or controls.** The smallest text is 14px (`--text-meta`), and only for metadata like anchors, counters and timestamps. Body and buttons are 16px. Anything clickable is at least 40px tall (`--control-h`). Going smaller needs a written reason.
+6. **Documents are the reader's.** Inside a document, the font, sizes, spacing and colors come from the reading settings and not from tokens. Everything around it follows these rules.
+7. **No tiny text or controls.** The smallest text is 14px (`--text-meta`), and only for metadata like anchors, counters and timestamps. Body and buttons are 16px. Anything clickable is at least 40px tall (`--control-h`). Going smaller needs a written reason.
 
 ## Direction
 
@@ -73,6 +74,9 @@ See them in [`design/system.html`](design/system.html).
 - **Button**: primary (ink fill), outline, plain, focus and disabled. 16px text, 40px minimum height, `--s-4` horizontal padding.
 - **Menu**: a semibold button with a chevron that opens a list on `--sheet` with a 1px `--rule` border. The chosen item has a check mark, and actions sit below a rule.
 - **Toolbar**: a row of plain buttons. The active one is pressed (ink fill).
+- **Choice**: a label above a row of buttons, one of them pressed.
+- **Slider**: a label, its value as meta on the right, and a range input below.
+- **Panel**: `--sidebar-w` wide on `--panel`, at the right of the document. One is open at a time.
 - **Title**: an h2 with metadata such as `5 / 10` right-aligned on the same baseline.
 - **Tree**: 16px items with 1px `--rule` guides. The active item is semibold and underlined.
 - **Sheet on canvas**: a document on the canvas. Comments sit beside it, or wrap below it when there isn't room.

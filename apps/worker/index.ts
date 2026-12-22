@@ -23,6 +23,7 @@ export default app
 
 // What the web client imports.
 export type AppType = typeof app
+export type { ReaderSettings, Theme } from './account/schemas'
 export type { ErrorCode } from './lib/schemas'
 export type { Destination, Item, NewItem } from './items/schemas'
 export type { Space } from './spaces/schemas'

@@ -149,8 +149,11 @@ PDF files open in `apps/web/lib/pdf/`. `pdf.svelte.ts` wraps the viewer that com
 - **The main thread stays free.** pdf.js reads the file in its own web worker.
 - **Zoom is sharp but bounded.** Past 16 million pixels a page is only drawn sharply where it's visible. While pinching, the page is stretched, and it's drawn again once the fingers rest.
 - **Themes tint the pages.** The page is blended with the theme's colors, and inverted in dark ones.
+- **Scans are read with Tesseract,** as WebAssembly in a web worker, so files never leave the browser. `scans.svelte.ts` does this for every page in view that has no text, and gives the result to pdf.js as if it was in the file. That's why selecting, copying and searching need no code of their own. Searching reads the whole file, one page after the other. The engine takes about 250 MB of memory, so it only runs while there's something to read.
+- **A page is only read once per browser.** Its text is kept in the browser's cache storage. When search across files comes, it should be saved on the server.
+- **Languages:** English and Turkish, always both, because it's as accurate as knowing the right one. For another, add its `@tesseract.js-data` package and its code in `scans.svelte.ts`.
 - **Position:** the page, the place on it and the zoom, as pdf.js writes them in a link (`page=3&zoom=120,0,500`).
-- **Browsers:** it's the "legacy" build of pdf.js, because the normal one only runs in the newest browsers. `vite.config.ts` copies its fonts and image decoders to `/pdfjs/`, and they load when a file needs them.
+- **Browsers:** it's the "legacy" build of pdf.js, because the normal one only runs in the newest browsers. `vite.config.ts` copies its fonts and image decoders to `/pdfjs/`, and Tesseract to `/tesseract/`. They load when a file needs them.
 - **Budgets,** for a mid-range Android phone: first page under 1s, scrolling at 60fps, and under 300MB of memory for 500 pages. Not measured on a phone yet. In desktop Chromium with the CPU slowed down four times, a 516-page file shows its first page in 1.2s and scrolls at 60fps.
 
 ## Open

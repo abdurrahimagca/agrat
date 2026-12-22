@@ -3,7 +3,7 @@
   import Plus from '@lucide/svelte/icons/plus'
   import Upload from '@lucide/svelte/icons/upload'
   import type { Component } from 'svelte'
-  import type { Item } from './api'
+  import type { Item, NewItem } from './api'
   import { dropZone } from './drop'
   import NameInput from './NameInput.svelte'
   import Tree from './Tree.svelte'
@@ -14,7 +14,7 @@
     items,
     selectedId,
     onselect,
-    create,
+    creatable,
     oncreate,
     onupload,
     ondrop,
@@ -24,15 +24,15 @@
     selectedId?: string
     onselect: (item: Item) => void
     /** What can be made here, besides uploading files. */
-    create: { label: string; icon: Component }
-    oncreate: (name: string) => Promise<void>
+    creatable: { kind: NewItem['kind']; label: string; icon: Component }[]
+    oncreate: (kind: NewItem['kind'], name: string) => Promise<void>
     /** Files picked with the button. */
     onupload: (files: File[]) => void
     /** Files dropped on a folder, or outside every folder. */
     ondrop: (files: File[], folderId: string | null) => void
   } = $props()
 
-  let creating = $state(false)
+  let creating = $state<NewItem['kind'] | null>(null) // What's being named.
   let picker: HTMLInputElement
 
   function onpick() {
@@ -48,14 +48,14 @@
       label="Add to {title}"
       icon={Plus}
       actions={[
-        { ...create, onselect: () => (creating = true) },
+        ...creatable.map(({ kind, label, icon }) => ({ label, icon, onselect: () => (creating = kind) })),
         { label: 'Upload files', icon: Upload, onselect: () => picker.click() },
       ]}
     />
     <input type="file" multiple hidden bind:this={picker} onchange={onpick} />
   </header>
   {#if creating}
-    <NameInput label="Name" onsave={oncreate} onclose={() => (creating = false)} />
+    <NameInput label="Name" onsave={(name) => oncreate(creating!, name)} onclose={() => (creating = null)} />
   {/if}
   <Tree {items} {selectedId} {onselect} {ondrop} />
 </section>

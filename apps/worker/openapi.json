@@ -186,6 +186,24 @@
                   "two_pages": {
                     "type": "boolean",
                     "description": "Show the pages of a PDF in pairs"
+                  },
+                  "live_format": {
+                    "type": "boolean",
+                    "description": "Show Markdown formatted while writing"
+                  },
+                  "line_numbers": {
+                    "type": "boolean"
+                  },
+                  "spellcheck": {
+                    "type": "boolean"
+                  },
+                  "dim": {
+                    "type": "boolean",
+                    "description": "Fade everything but the paragraph being written"
+                  },
+                  "typewriter": {
+                    "type": "boolean",
+                    "description": "Keep the line being written in the middle of the screen"
                   }
                 },
                 "additionalProperties": false
@@ -244,6 +262,9 @@
               "invalid_path",
               "invalid_parent",
               "invalid_range",
+              "not_editable",
+              "changed_elsewhere",
+              "too_large",
               "unauthorized",
               "api_token_required",
               "auth_not_configured",
@@ -587,6 +608,24 @@
                   "two_pages": {
                     "type": "boolean",
                     "description": "Show the pages of a PDF in pairs"
+                  },
+                  "live_format": {
+                    "type": "boolean",
+                    "description": "Show Markdown formatted while writing"
+                  },
+                  "line_numbers": {
+                    "type": "boolean"
+                  },
+                  "spellcheck": {
+                    "type": "boolean"
+                  },
+                  "dim": {
+                    "type": "boolean",
+                    "description": "Fade everything but the paragraph being written"
+                  },
+                  "typewriter": {
+                    "type": "boolean",
+                    "description": "Keep the line being written in the middle of the screen"
                   }
                 }
               }
@@ -1073,6 +1112,9 @@
               }
             }
           },
+          "204": {
+            "description": "A note nothing was written in yet"
+          },
           "206": {
             "description": "The requested range",
             "content": {
@@ -1119,6 +1161,91 @@
           },
           "416": {
             "description": "The range is outside the file",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "in": "path",
+            "name": "itemId",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            },
+            "required": true
+          }
+        ]
+      },
+      "put": {
+        "operationId": "saveText",
+        "summary": "Save a note or a text file. If-Match is the ETag of the version that was edited",
+        "tags": [
+          "files"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/octet-stream": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Saved. ETag is the new version"
+          },
+          "400": {
+            "description": "Invalid input. issues lists each failing field",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found, or not yours",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "412": {
+            "description": "Someone saved another version first",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Too large",
             "content": {
               "application/json": {
                 "schema": {

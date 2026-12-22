@@ -1,35 +1,43 @@
 // Serving a file's bytes, whole or in part, so a viewer can open a large file without downloading all of it.
-import { and, eq } from 'drizzle-orm'
+import { and, eq, ne } from 'drizzle-orm'
 import { isLive, items, itemVersions, type Database } from '../db'
 import { Failure } from '../lib/errors'
 import { formatOf } from './formats'
 import { parseRange } from './range'
 
-type StoredFile = { name: string; format: string | null; r2_key: string; size: number; version_id: string }
+export type Version = typeof itemVersions.$inferSelect
 
-/** The current version of a file. Throws not_found unless it's the user's own live file. */
+/** A file or a note, with its current version. A note has none until something is written in it. */
+export type StoredFile = { name: string; format: string | null; created_at: number; version: Version | null }
+
+/** Throws not_found unless it's the user's own live file or note. */
 export async function findFile(db: Database, userId: string, itemId: string): Promise<StoredFile> {
   const file = await db
     .select({
       name: items.name,
+      kind: items.kind,
       format: items.format,
-      r2_key: itemVersions.r2_key,
-      size: itemVersions.size,
-      version_id: itemVersions.id,
+      created_at: items.created_at,
+      version: itemVersions,
     })
     .from(items)
-    .innerJoin(itemVersions, eq(itemVersions.id, items.current_version_id))
-    .where(and(eq(items.id, itemId), eq(items.user_id, userId), isLive()))
+    .leftJoin(itemVersions, eq(itemVersions.id, items.current_version_id))
+    .where(and(eq(items.id, itemId), eq(items.user_id, userId), ne(items.kind, 'folder'), isLive()))
     .get()
   if (!file) throw new Failure(404, 'not_found')
-  return file
+  return file.kind === 'note' ? { ...file, name: `${file.name}.md` } : file // Notes are named without an extension.
 }
 
 type Conditions = { range?: string; ifRange?: string; ifNoneMatch?: string }
 
-/** Answers 200 with the whole file, 206 with the requested range, or 304 if the browser already has this version. */
+/**
+ * Answers 200 with the whole file, 206 with the requested range, or 304 if the browser already has this version.
+ * A note nothing was written in yet is a 204.
+ */
 export async function serveFile(bucket: R2Bucket, file: StoredFile, conditions: Conditions): Promise<Response> {
-  const etag = `"${file.version_id}"`
+  if (!file.version) return new Response(null, { status: 204 })
+  const { id, r2_key, size } = file.version
+  const etag = `"${id}"`
   const headers = new Headers({
     etag,
     'accept-ranges': 'bytes',
@@ -44,15 +52,15 @@ export async function serveFile(bucket: R2Bucket, file: StoredFile, conditions: 
 
   // If-Range asks for the range only if the file hasn't changed since the browser got the rest of it.
   const unchanged = !conditions.ifRange || conditions.ifRange === etag
-  const range = unchanged ? parseRange(conditions.range, file.size) : null
+  const range = unchanged ? parseRange(conditions.range, size) : null
   if (range === 'invalid') throw new Failure(416, 'invalid_range')
 
-  const object = await bucket.get(file.r2_key, range ? { range } : {})
-  if (!object) throw new Error(`missing from R2: ${file.r2_key}`)
+  const object = await bucket.get(r2_key, range ? { range } : {})
+  if (!object) throw new Error(`missing from R2: ${r2_key}`)
 
-  headers.set('content-length', String(range ? range.length : file.size))
+  headers.set('content-length', String(range ? range.length : size))
   if (!range) return new Response(object.body, { headers })
-  headers.set('content-range', `bytes ${range.offset}-${range.offset + range.length - 1}/${file.size}`)
+  headers.set('content-range', `bytes ${range.offset}-${range.offset + range.length - 1}/${size}`)
   return new Response(object.body, { status: 206, headers })
 }
 

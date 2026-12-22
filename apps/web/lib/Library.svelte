@@ -29,6 +29,7 @@
   setItems(() => items)
   setClose(() => (selected = null))
 
+  const opened = $derived(selected?.kind === 'folder' ? null : selected)
   const space = $derived(spaces.find((s) => s.id === spaceId)!)
 
   /** The space that was open last time, or the first one. Everyone has at least one. */
@@ -72,9 +73,13 @@
     return { space_id: spaceId, area, parent_id: nearby?.kind === 'folder' ? nearby.id : (nearby?.parent_id ?? null) }
   }
 
+  const newNote = { kind: 'note', label: 'New note', icon: NotebookPen } as const
+  const newFolder = { kind: 'folder', label: 'New folder', icon: FolderPlus } as const
+
   async function createItem(area: NewItem['area'], kind: NewItem['kind'], name: string) {
-    await call(api.items.$post({ json: { ...destination(area), kind, name } }))
+    const { id } = await call(api.items.$post({ json: { ...destination(area), kind, name } }))
     await loadItems(spaceId)
+    if (kind === 'note') selected = items.find((item) => item.id === id) ?? null
   }
 
   /** Asks before leaving the page while files are still being uploaded. */
@@ -85,7 +90,7 @@
 
 <svelte:window ondragover={ignoreDrop} ondrop={ignoreDrop} {onbeforeunload} />
 
-<div class={['library', { reading: selected?.kind === 'file' }]}>
+<div class={['library', { reading: opened }]}>
   <aside>
     <Spaces {spaces} open={space} onopen={openSpace} oncreate={createSpace} />
     <UploadList {uploads} />
@@ -98,8 +103,8 @@
         items={items.filter((i) => i.area === 'inbox')}
         selectedId={selected?.id}
         onselect={(item) => (selected = item)}
-        create={{ label: 'New note', icon: NotebookPen }}
-        oncreate={(name) => createItem('inbox', 'note', name)}
+        creatable={[newNote]}
+        oncreate={(kind, name) => createItem('inbox', kind, name)}
         onupload={(files) => uploads.add(files, destination('inbox'))}
         ondrop={(files, parent_id) => uploads.add(files, { space_id: spaceId, area: 'inbox', parent_id })}
       />
@@ -108,8 +113,8 @@
         items={items.filter((i) => i.area === 'library')}
         selectedId={selected?.id}
         onselect={(item) => (selected = item)}
-        create={{ label: 'New folder', icon: FolderPlus }}
-        oncreate={(name) => createItem('library', 'folder', name)}
+        creatable={[newNote, newFolder]}
+        oncreate={(kind, name) => createItem('library', kind, name)}
         onupload={(files) => uploads.add(files, destination('library'))}
         ondrop={(files, parent_id) => uploads.add(files, { space_id: spaceId, area: 'library', parent_id })}
       />
@@ -117,8 +122,8 @@
   </aside>
 
   <main {@attach dropZone((files) => uploads.add(files, destination('library')))}>
-    {#if selected?.kind === 'file'}
-      <FileView file={selected} />
+    {#if opened}
+      <FileView file={opened} />
     {:else}
       <h2>{selected?.name ?? space.name}</h2>
     {/if}

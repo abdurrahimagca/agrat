@@ -2,6 +2,7 @@
 <script lang="ts">
   import ALargeSmall from '@lucide/svelte/icons/a-large-small'
   import Maximize from '@lucide/svelte/icons/maximize'
+  import Pencil from '@lucide/svelte/icons/pencil'
   import SearchIcon from '@lucide/svelte/icons/search'
   import TableOfContents from '@lucide/svelte/icons/table-of-contents'
   import type { Place, View } from 'foliate-js/view.js'
@@ -24,7 +25,14 @@
   import { settings } from './settings.svelte'
   import { documentStyles } from './styles'
 
-  let { file }: { file: Item } = $props()
+  let {
+    file,
+    onwrite,
+  }: {
+    file: Item
+    /** Opens the editor, for files that can be edited. */
+    onwrite?: () => void
+  } = $props()
 
   type Panel = 'contents' | 'search' | 'appearance'
 
@@ -69,6 +77,10 @@
       hideTaps(doc, () => !scrolls)
     })
     hideTaps(opened, () => !scrolls)
+    opened.addEventListener('external-link', (e) => {
+      e.preventDefault()
+      window.open((e as CustomEvent<{ href_: string }>).detail.href_, '_blank', 'noopener')
+    })
     opened.addEventListener('relocate', (e) => {
       place = (e as CustomEvent<Place>).detail
       if (view) position.set(place.cfi, place.fraction)
@@ -203,6 +215,7 @@
 
 <Frame {file} bind:focused {controls}>
   {#snippet tools()}
+    {#if onwrite}<IconButton icon={Pencil} label="Write" onclick={onwrite} />{/if}
     {#if view}
       {#if toc.length}{@render tool('contents', 'Contents', TableOfContents)}{/if}
       {@render tool('search', 'Search', SearchIcon)}

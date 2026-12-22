@@ -24,6 +24,7 @@ const fonts: { id: string; name: string; family: string; css?: string }[] = [
   { id: 'georgia', name: 'Georgia', family: 'Georgia, serif' },
   { id: 'charter', name: 'Charter', family: "Charter, 'Bitstream Charter', serif" },
   { id: 'palatino', name: 'Palatino', family: "'Palatino Linotype', Palatino, serif" },
+  { id: 'mono', name: 'Monospace', family: "ui-monospace, 'SF Mono', Menlo, Consolas, monospace" },
   { id: 'verdana', name: 'Verdana', family: 'Verdana, sans-serif' },
 ]
 

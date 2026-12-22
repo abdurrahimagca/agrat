@@ -11,6 +11,8 @@
   export type Action = {
     label: string
     icon: Component
+    /** The keyboard shortcut, as it's shown. */
+    keys?: string
     onselect?: () => void
     /** Makes it a link instead. */
     link?: { href: string; download?: string; target?: '_blank' }
@@ -55,7 +57,7 @@
   </DropdownMenu.Trigger>
 
   <DropdownMenu.Portal>
-    <DropdownMenu.Content align={icon ? 'end' : 'start'}>
+    <DropdownMenu.Content align={icon ? 'end' : 'start'} collisionPadding={8}>
       {#snippet child({ wrapperProps, props })}
         <div {...wrapperProps}>
           <div {...props} class="menu">
@@ -78,12 +80,14 @@
               <hr />
             {/if}
 
-            {#each actions as { label, icon: Icon, onselect, link } (label)}
-              <DropdownMenu.Item onSelect={onselect}>
+            {#each actions as { label, icon: Icon, keys, onselect, link } (label)}
+              <!-- Runs after the menu has closed and given the focus back, so an action can move it somewhere else. -->
+              <DropdownMenu.Item onSelect={() => onselect && setTimeout(onselect)}>
                 {#snippet child({ props })}
                   <svelte:element this={link ? 'a' : 'div'} {...props} {...link} class="item action">
                     <Icon />
                     <span class="text">{label}</span>
+                    {#if keys}<kbd class="meta">{keys}</kbd>{/if}
                   </svelte:element>
                 {/snippet}
               </DropdownMenu.Item>
@@ -115,6 +119,7 @@
     background: var(--sheet);
     border: var(--border) solid var(--rule);
     border-radius: var(--radius);
+    outline: 0; /* The highlighted item shows where the focus is. */
   }
   .item {
     display: flex;
@@ -130,6 +135,15 @@
     justify-content: start;
     color: inherit;
     text-decoration: none;
+  }
+  kbd {
+    margin-left: auto;
+    font-family: inherit;
+  }
+  @media (hover: none) {
+    kbd {
+      display: none;
+    }
   }
   .item[data-highlighted] {
     background: var(--panel);

@@ -47,6 +47,8 @@ const notSignedIn = json(Problem, 'Not signed in')
 const errorResponses = {
   404: json(Problem, 'Not found, or not yours'),
   409: json(Problem, 'Conflicts with the current state'),
+  412: json(Problem, 'Someone saved another version first'),
+  413: json(Problem, 'Too large'),
   416: json(Problem, 'The range is outside the file'),
 }
 

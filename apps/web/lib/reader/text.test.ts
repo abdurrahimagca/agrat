@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import { chaptersOf, decodeText } from './text'
+import { chaptersOf, decodeText, unixLines } from './text'
 
 const bytes = (...values: number[]) => new Uint8Array(values).buffer
 
@@ -28,7 +28,11 @@ test('a long text without headings is split', () => {
 })
 
 test('text is read as UTF-8, UTF-16 or Windows Turkish', () => {
-  expect(decodeText(new TextEncoder().encode('ışık\r\nson').buffer)).toBe('ışık\nson')
+  expect(decodeText(new TextEncoder().encode('ışık').buffer)).toBe('ışık')
   expect(decodeText(bytes(0xfd, 0xfe, 0xfd, 0x6b))).toBe('ışık')
   expect(decodeText(bytes(0xff, 0xfe, 0x31, 0x01))).toBe('ı')
+})
+
+test('lines end the same way, whichever system they came from', () => {
+  expect(unixLines('a\r\nb\rc\nd')).toBe('a\nb\nc\nd')
 })

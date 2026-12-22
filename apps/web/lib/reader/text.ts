@@ -1,5 +1,7 @@
 // Turning a plain text file into chapters of paragraphs.
-import type { Chapter } from './html-book'
+import { htmlBook } from './html-book'
+
+export type Chapter = { title: string | null; html: string }
 
 const LONGEST_CHAPTER = 60_000 // Longer ones are split, because laying out a whole book at once is slow.
 const LONGEST_HEADING = 80
@@ -11,6 +13,12 @@ const HEADING = new RegExp(
 )
 
 const isHeading = (paragraph: string) => paragraph.length <= LONGEST_HEADING && HEADING.test(paragraph)
+
+export function textBook(text: string) {
+  const chapters = chaptersOf(text)
+  const toc = chapters.flatMap(({ title }, i) => (title ? [{ label: title, href: String(i) }] : []))
+  return htmlBook(chapters.map(({ html }) => html), toc)
+}
 
 export function chaptersOf(text: string): Chapter[] {
   const chapters: Chapter[] = []
@@ -49,14 +57,14 @@ const escapeHtml = (text: string) => text.replace(/&/g, '&amp;').replace(/</g, '
 export function decodeText(bytes: ArrayBuffer): string {
   const [a, b] = new Uint8Array(bytes)
   const decode = (encoding: string, fatal = false) => new TextDecoder(encoding, { fatal }).decode(bytes)
-  const text = (() => {
-    if (a === 0xff && b === 0xfe) return decode('utf-16le')
-    if (a === 0xfe && b === 0xff) return decode('utf-16be')
-    try {
-      return decode('utf-8', true)
-    } catch {
-      return decode('windows-1254')
-    }
-  })()
-  return text.replace(/\r\n?/g, '\n')
+  if (a === 0xff && b === 0xfe) return decode('utf-16le')
+  if (a === 0xfe && b === 0xff) return decode('utf-16be')
+  try {
+    return decode('utf-8', true)
+  } catch {
+    return decode('windows-1254')
+  }
 }
+
+/** Ends every line with \n, whichever system the text came from. */
+export const unixLines = (text: string) => text.replace(/\r\n?/g, '\n')

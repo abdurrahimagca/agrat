@@ -1,7 +1,7 @@
-<!-- Opens a file in the viewer for its format. A file no viewer can open just shows its name and can be downloaded. -->
+<!-- Opens a file or a note in the viewer for its format. A file no viewer can open just shows its name and can be downloaded. -->
 <script lang="ts">
   import type { Item } from './api'
-  import { BOOKS, IMAGES, PDF } from './formats'
+  import { BOOKS, IMAGES, PDF, TEXTS } from './formats'
   import Frame from './viewers/Frame.svelte'
   import ImageViewer from './viewers/ImageViewer.svelte'
   import PageViewer from './viewers/PageViewer.svelte'
@@ -20,6 +20,10 @@
   {:else if format === PDF}
     {#await import('./pdf/PdfViewer.svelte') then { default: PdfViewer }}
       <PdfViewer {file} />
+    {/await}
+  {:else if TEXTS.includes(format)}
+    {#await import('./editor/TextView.svelte') then { default: TextView }}
+      <TextView {file} />
     {/await}
   {:else if format === 'html'}
     <PageViewer {file} />

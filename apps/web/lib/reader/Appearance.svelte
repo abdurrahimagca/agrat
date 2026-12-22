@@ -2,6 +2,7 @@
 <script lang="ts">
   import BookOpen from '@lucide/svelte/icons/book-open'
   import Palette from '@lucide/svelte/icons/palette'
+  import PenLine from '@lucide/svelte/icons/pen-line'
   import Pilcrow from '@lucide/svelte/icons/pilcrow'
   import RotateCcw from '@lucide/svelte/icons/rotate-ccw'
   import Type from '@lucide/svelte/icons/type'
@@ -15,7 +16,7 @@
   import { settings } from './settings.svelte'
   import ThemePicker from './ThemePicker.svelte'
 
-  let { kind = 'book' }: { kind?: 'book' | 'pdf' } = $props()
+  let { kind = 'book' }: { kind?: 'book' | 'pdf' | 'text editor' } = $props()
 
   const now = $derived(settings.current)
   const font = $derived(fontChoices.find((f) => f.value === now.font) ?? fontChoices[0]!)
@@ -24,7 +25,8 @@
   const text = { name: 'Text', icon: Type }
   const paragraphs = { name: 'Paragraphs', icon: Pilcrow }
   const page = { name: 'Page', icon: BookOpen }
-  const tabs = $derived({ book: [theme, text, paragraphs, page], pdf: [theme, page] }[kind])
+  const writing = { name: 'Writing', icon: PenLine }
+  const tabs = $derived({ book: [theme, text, paragraphs, page], pdf: [theme, page], 'text editor': [theme, text, writing] }[kind])
 
   const layouts = [
     { value: 'pages', label: 'Pages' },
@@ -34,6 +36,11 @@
   const percent = (value: number) => `${Math.round(value * 100)}%`
   const lines = (value: number) => (value ? `${value} ${value === 1 ? 'line' : 'lines'}` : 'Off')
 </script>
+
+{#snippet size()}
+  <Slider label="Line length" value={now.width} min={320} max={1400} step={20} onchange={(width) => settings.set({ width })} />
+  <Slider label="Margin" value={now.margin} min={0} max={160} step={4} onchange={(margin) => settings.set({ margin })} />
+{/snippet}
 
 {#snippet speed()}
   <Slider
@@ -66,6 +73,15 @@
       <Slider label="Size" value={now.size} min={12} max={48} step={1} onchange={(size) => settings.set({ size })} />
       <Slider label="Weight" value={now.weight} min={300} max={800} step={50} onchange={(weight) => settings.set({ weight })} />
       <Slider
+        label="Line height"
+        value={now.line_height}
+        min={1}
+        max={2.6}
+        step={0.05}
+        format={percent}
+        onchange={(line_height) => settings.set({ line_height })}
+      />
+      <Slider
         label="Letter spacing"
         value={now.letter_spacing}
         min={-0.05}
@@ -75,15 +91,6 @@
         onchange={(letter_spacing) => settings.set({ letter_spacing })}
       />
     {:else if group === 'Paragraphs'}
-      <Slider
-        label="Line height"
-        value={now.line_height}
-        min={1}
-        max={2.6}
-        step={0.05}
-        format={percent}
-        onchange={(line_height) => settings.set({ line_height })}
-      />
       <Slider
         label="Space between"
         value={now.paragraph_gap}
@@ -113,6 +120,13 @@
         onchange={(align) => settings.set({ align })}
       />
       <Toggle label="Hyphens" checked={now.hyphens} onchange={(hyphens) => settings.set({ hyphens })} />
+    {:else if group === 'Writing'}
+      {@render size()}
+      <Toggle label="Live formatting" checked={now.live_format} onchange={(live_format) => settings.set({ live_format })} />
+      <Toggle label="Fade other paragraphs" checked={now.dim} onchange={(dim) => settings.set({ dim })} />
+      <Toggle label="Typewriter scrolling" checked={now.typewriter} onchange={(typewriter) => settings.set({ typewriter })} />
+      <Toggle label="Line numbers" checked={now.line_numbers} onchange={(line_numbers) => settings.set({ line_numbers })} />
+      <Toggle label="Spell check" checked={now.spellcheck} onchange={(spellcheck) => settings.set({ spellcheck })} />
     {:else if kind === 'pdf'}
       <Choice label="Layout" options={layouts} value={now.pdf_layout} onchange={(pdf_layout) => settings.set({ pdf_layout })} />
       <Toggle label="Two pages" checked={now.two_pages} onchange={(two_pages) => settings.set({ two_pages })} />
@@ -131,8 +145,7 @@
       {:else}
         {@render speed()}
       {/if}
-      <Slider label="Line length" value={now.width} min={320} max={1400} step={20} onchange={(width) => settings.set({ width })} />
-      <Slider label="Margin" value={now.margin} min={0} max={160} step={4} onchange={(margin) => settings.set({ margin })} />
+      {@render size()}
       {@render ruler()}
     {/if}
   {/snippet}

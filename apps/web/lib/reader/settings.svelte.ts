@@ -23,11 +23,16 @@ const DEFAULTS: Required<ReaderSettings> = {
   scroll_speed: 30,
   pdf_layout: 'scroll',
   two_pages: false,
+  live_format: true,
+  line_numbers: false,
+  spellcheck: true,
+  dim: false,
+  typewriter: false,
 }
 
 const SAVE_DELAY = 1000
 
-/** How documents look while reading. Changes apply right away and are saved to the account shortly after. */
+/** How documents look, and how the editor behaves. Changes apply right away and are saved to the account shortly after. */
 class Settings {
   current = $state(DEFAULTS)
   readonly #prefersDark = new MediaQuery('prefers-color-scheme: dark')

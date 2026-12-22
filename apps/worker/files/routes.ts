@@ -1,9 +1,12 @@
 import { Hono } from 'hono'
+import { bodyLimit } from 'hono/body-limit'
 import type { AppContext } from '../env'
 import { ItemParams } from '../items/schemas'
 import { binary, doc, empty, input, json } from '../lib/http'
+import { Failure } from '../lib/errors'
 import { Created } from '../lib/schemas'
 import { findFile, serveFile, servePage } from './content'
+import { MAX_TEXT_SIZE, saveText } from './save'
 import { NewFile } from './schemas'
 import { uploadFile } from './upload'
 
@@ -30,7 +33,12 @@ export const files = new Hono<AppContext>()
       id: 'getContent',
       summary: 'The bytes of a file. Supports Range and If-None-Match',
       tag: 'files',
-      responses: { 200: binary('The whole file'), 206: binary('The requested range'), 304: empty('Not modified') },
+      responses: {
+        200: binary('The whole file'),
+        204: empty('A note nothing was written in yet'),
+        206: binary('The requested range'),
+        304: empty('Not modified'),
+      },
       errors: [404, 416],
     }),
     input('param', ItemParams),
@@ -41,6 +49,32 @@ export const files = new Hono<AppContext>()
         ifRange: c.req.header('if-range'),
         ifNoneMatch: c.req.header('if-none-match'),
       })
+    },
+  )
+  .put(
+    '/items/:itemId/content',
+    doc({
+      id: 'saveText',
+      summary: 'Save a note or a text file. If-Match is the ETag of the version that was edited',
+      tag: 'files',
+      bytesIn: true,
+      responses: { 204: empty('Saved. ETag is the new version') },
+      errors: [404, 412, 413],
+    }),
+    input('param', ItemParams),
+    bodyLimit({
+      maxSize: MAX_TEXT_SIZE,
+      onError: () => {
+        throw new Failure(413, 'too_large')
+      },
+    }),
+    async (c) => {
+      // Cloudflare turns "id" into W/"id" when it compresses a response, so either can come back.
+      const editing = c.req.header('if-match')?.match(/"(.+)"/)?.[1] ?? null
+      const { itemId } = c.req.valid('param')
+      const text = await c.req.arrayBuffer()
+      const version = await saveText(c.var.db, c.env.FILES, c.var.user.id, itemId, editing, text)
+      return c.body(null, 204, { etag: `"${version}"` })
     },
   )
   .get(

@@ -70,13 +70,14 @@ The web app is a few small Svelte components in `apps/web`:
 App.svelte           finds out who is signed in
 lib/Library.svelte   the main screen, and the only component that loads or creates anything besides App
 lib/Spaces.svelte    the menu that switches spaces
-lib/Section.svelte   Inbox or Library: title, buttons to add things, tree
+lib/Section.svelte   Inbox or Library: title, menu to add things, tree
 lib/Tree.svelte      one level of the file tree
 lib/NameInput.svelte asks for the name of something new
 lib/Message.svelte   a centered message with Retry
 lib/FileView.svelte  picks the viewer for a file's format
 lib/viewers/         Frame.svelte (name, tools and focus mode around every file) and the image and HTML viewers
 lib/reader/          the reader for books and text, see Reading below
+lib/editor/          the editor for notes, Markdown and text, see Writing below
 lib/uploads.svelte.ts the files being uploaded; upload.ts sends one, UploadList.svelte shows them
 lib/drop.ts          lets files be dropped on an element
 lib/ui/              reusable controls styled with our tokens, such as Menu.svelte (built on Bits UI) and Zoom.svelte
@@ -109,7 +110,8 @@ The schema lives in [`apps/worker/db/schema.ts`](../apps/worker/db/schema.ts). M
 - **`api_tokens`:** our own tokens for the CLI, MCP and native apps, so they survive the move away from Access.
 - **Uploads:** `POST /files` takes a file as the request body, with its name and destination in the query. The Worker streams it to R2, then creates the item with its first version. Files can be up to 100 MB, which is Cloudflare's request limit on the Free plan. Larger ones would need signed R2 URLs.
 - **File types:** a file's content type comes from its extension (`files/formats.ts`), never from the uploader. Files are served as downloads with a sandboxing `Content-Security-Policy`, so an uploaded page can't run as part of the app.
-- **R2 keys:** `u/<user_id>/<item_id>/<version_id>`. Objects are never overwritten. Every save of an editable file (Markdown, CSV) is a new `item_versions` row.
+- **R2 keys:** `u/<user_id>/<item_id>/<version_id>`. Objects are never overwritten: every save is a new object and a new `item_versions` row.
+- **Saving text:** `PUT /items/:id/content` takes the ETag of the version being edited in `If-Match`, and answers 412 if another one was saved since. The editor saves every two seconds, so a save replaces the last version until that's ten minutes old. The version a file was uploaded with is always kept.
 - **Anchors** store several selectors so they survive reflow: position, a text quote with prefix and suffix, and a structural path.
 - **Ownership:** every query is scoped by `user_id`.
 - **Guest comments** are annotations with `author_guest_id` set.
@@ -131,14 +133,23 @@ The schema lives in [`apps/worker/db/schema.ts`](../apps/worker/db/schema.ts). M
 
 ## Reading
 
-EPUB, MOBI, AZW3, FB2, CBZ and TXT files all open in `apps/web/lib/reader/`, so they share themes, fonts, layouts, search and saved positions.
+EPUB, MOBI, AZW3, FB2, CBZ, Markdown and TXT files all open in `apps/web/lib/reader/`, so they share themes, fonts, layouts, search and saved positions.
 
 - **foliate-js** renders the books. It loads one chapter at a time and makes pages with CSS columns. It's pinned to a commit of the author's repo, because the package with that name on npm was published by someone else.
-- **Text becomes a book.** `text.ts` splits a text file into chapters and `html-book.ts` turns those into something foliate-js can open. Any format we can turn into HTML can use the same reader.
+- **Text becomes a book.** `text.ts` splits a text file into chapters, `markdown.ts` turns Markdown into HTML, and `html-book.ts` makes either into something foliate-js can open. HTML from Markdown goes through DOMPurify first. Any format we can turn into HTML can use the same reader.
 - **Looks:** `settings.svelte.ts` holds the settings and saves them to the account. `styles.ts` turns them into CSS for the book. The page inside the book is transparent, and the theme's color or picture is painted behind it.
 - **Position:** an EPUB CFI, which points at the text itself, so it survives another font or screen. It's saved on the item, along with how much has been read.
-- **Scripts in books don't run.** Books are shown inside the app's own origin, so `public/_headers` sets a `Content-Security-Policy` that only allows the app's own scripts. Pictures from other sites are blocked too.
+- **Scripts in books don't run.** Books are shown inside the app's own origin, so `public/_headers` sets a `Content-Security-Policy` that only allows the app's own scripts. Pictures can come from any `https` site, because Markdown files often use them.
 - **HTML files run as pages,** scripts included. `GET /items/:id/page` sends them with a `sandbox` policy that gives them an origin of their own, so they can't read the app, its cookies or the API, even when opened in their own tab.
+
+## Writing
+
+Notes, Markdown and TXT files open in `apps/web/lib/editor/`, built on [CodeMirror 6](https://codemirror.net). The file on the server is always plain text.
+
+- **Live formatting:** `live-format.ts` styles the Markdown and hides its markup, except where the cursor is. It only changes how the text looks.
+- **Commands:** `commands.ts` has the ones that add and remove markup. `formats.ts` lists them once, for the menus and the keyboard.
+- **Saving:** `text-file.svelte.ts` saves every two seconds while the text changes, and when the page is left. If it can't, the footer says so and it tries again when the connection is back. If another device saved first, the user picks a version.
+- **Looks:** the same themes, fonts and sizes as the reader, passed to `look.ts` as CSS variables.
 
 ## PDF
 

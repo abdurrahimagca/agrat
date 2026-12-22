@@ -17,7 +17,7 @@ export const Theme = z.object({
 })
 export type Theme = z.output<typeof Theme>
 
-/** How documents look while reading. Everything is optional: the clients have their own defaults. */
+/** How documents look, and how the editor behaves. Everything is optional: the clients have their own defaults. */
 export const ReaderSettings = z
   .object({
     theme: Id,
@@ -40,6 +40,11 @@ export const ReaderSettings = z
     scroll_speed: z.number().min(5).max(200),
     pdf_layout: z.enum(['scroll', 'pages']),
     two_pages: z.boolean().describe('Show the pages of a PDF in pairs'),
+    live_format: z.boolean().describe('Show Markdown formatted while writing'),
+    line_numbers: z.boolean(),
+    spellcheck: z.boolean(),
+    dim: z.boolean().describe('Fade everything but the paragraph being written'),
+    typewriter: z.boolean().describe('Keep the line being written in the middle of the screen'),
   })
   .partial()
 export type ReaderSettings = z.output<typeof ReaderSettings>

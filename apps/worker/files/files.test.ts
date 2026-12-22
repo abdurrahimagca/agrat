@@ -1,6 +1,6 @@
 import { beforeAll, expect, test } from 'vitest'
 import { as, env } from '../test/client'
-import { MAX_FILE_SIZE, PART_SIZE, type UploadedPart } from './schemas'
+import { MAX_FILE_SIZE, type StartedUpload } from './schemas'
 
 const alice = as('alice@example.com')
 const bob = as('bob@example.com')
@@ -13,24 +13,22 @@ beforeAll(async () => {
 const start = (name: string, size: number, extra: { parent_id?: string; area?: 'inbox' | 'library' } = {}) =>
   alice.uploads.$post({ json: { space_id: spaceId, area: 'library', name, size, ...extra } })
 
-const send = (uploadId: string, partNumber: number, body: Uint8Array<ArrayBuffer>, user = alice) =>
-  user.uploads[':uploadId'].parts[':partNumber'].$put(
-    { param: { uploadId, partNumber: String(partNumber) } },
-    { init: { body } },
-  )
+const started = async (name: string, size: number, extra = {}) =>
+  (await (await start(name, size, extra)).json()) as StartedUpload
 
-const complete = (uploadId: string, parts: UploadedPart[], user = alice) =>
-  user.uploads[':uploadId'].complete.$post({ param: { uploadId }, json: { parts } })
+const keyOf = (url: string) => new URL(url).pathname.replace('/agrat-files/', '')
+
+/** Stands in for the browser's PUT to the signed URL, because tests have no S3 endpoint. */
+const send = (url: string, bytes: Uint8Array<ArrayBuffer>) => env.FILES.put(keyOf(url), bytes)
+
+const complete = (uploadId: string, user = alice) => user.uploads[':uploadId'].complete.$post({ param: { uploadId } })
+const cancel = (uploadId: string, user = alice) => user.uploads[':uploadId'].$delete({ param: { uploadId } })
 
 /** Uploads a whole file the way the web app does, and returns the item's id. */
 async function upload(name: string, bytes: Uint8Array<ArrayBuffer>, extra = {}) {
-  const { id, part_size } = (await (await start(name, bytes.length, extra)).json()) as { id: string; part_size: number }
-  const parts: UploadedPart[] = []
-  for (let offset = 0; offset < bytes.length; offset += part_size) {
-    const res = await send(id, parts.length + 1, bytes.slice(offset, offset + part_size))
-    parts.push((await res.json()) as UploadedPart)
-  }
-  expect((await complete(id, parts)).status).toBe(201)
+  const { id, url } = await started(name, bytes.length, extra)
+  await send(url, bytes)
+  expect((await complete(id)).status).toBe(201)
   return id
 }
 
@@ -50,18 +48,14 @@ test('an uploaded file is an item that can be read back', async () => {
   expect(await res.text()).toBe('hello world')
   expect(res.headers.get('content-type')).toBe('text/plain; charset=utf-8')
   expect(res.headers.get('content-length')).toBe('11')
-  // The SHA-256 of "hello world".
-  expect(res.headers.get('etag')).toBe('"b94d27b9934d3e08a52e52d7da7dabfac484efe37a5380ee9088f7ace2efcde9"')
 })
 
-test('a large file is sent in parts and joined', async () => {
-  const bytes = new Uint8Array(PART_SIZE + 1000).map((_, i) => i % 251)
-  const id = await upload('Large.bin', bytes)
-  // This range starts in the first part and ends in the second.
-  const res = await content(id, { range: `bytes=${PART_SIZE - 5}-${PART_SIZE + 4}` })
-  expect(res.status).toBe(206)
-  expect(new Uint8Array(await res.arrayBuffer())).toEqual(bytes.slice(PART_SIZE - 5, PART_SIZE + 5))
-  expect(res.headers.get('content-range')).toBe(`bytes ${PART_SIZE - 5}-${PART_SIZE + 4}/${bytes.length}`)
+test('the upload URL is signed, short-lived and only for this file', async () => {
+  const { id, url } = await started('Signed.txt', 1)
+  const { origin, pathname, searchParams } = new URL(url)
+  expect(origin + pathname).toMatch(new RegExp(`^https://r2.test/agrat-files/u/[^/]+/${id}/[^/]+$`))
+  expect(searchParams.get('X-Amz-Expires')).toBe('3600')
+  expect(searchParams.get('X-Amz-Signature')).toMatch(/^[0-9a-f]{64}$/)
 })
 
 test('ranges and cached copies', async () => {
@@ -98,39 +92,51 @@ test('an upload can go into a folder, and only a matching one', async () => {
 test('sizes are checked', async () => {
   expect((await start('Empty.txt', 0)).status).toBe(400)
   expect((await start('Huge.bin', MAX_FILE_SIZE + 1)).status).toBe(413)
-
-  const { id } = (await (await start('Part.bin', PART_SIZE)).json()) as { id: string }
-  const tooLarge = await send(id, 1, new Uint8Array(PART_SIZE + 1))
-  expect(tooLarge.status).toBe(413)
-  expect(await tooLarge.json()).toEqual({ error: 'too_large' })
 })
 
-test('an upload with a part missing is refused and leaves nothing behind', async () => {
-  const { id } = (await (await start('Broken.txt', 10)).json()) as { id: string }
-  const part = (await (await send(id, 1, text('12345'))).json()) as UploadedPart
-  const res = await complete(id, [part])
-  expect(res.status).toBe(400)
-  expect(await res.json()).toEqual({ error: 'invalid_parts' })
+test('an upload can only be completed once the whole file is there', async () => {
+  const { id, url } = await started('Partial.txt', 10)
+  const early = await complete(id)
+  expect(early.status).toBe(409)
+  expect(await early.json()).toEqual({ error: 'upload_incomplete' })
 
+  await send(url, text('12345'))
+  expect((await complete(id)).status).toBe(409)
   expect((await listItems()).some((i) => i.id === id)).toBe(false)
-  expect((await env.FILES.list()).objects.some((o) => o.key.includes(id))).toBe(false)
+
+  await send(url, text('1234567890'))
+  expect((await complete(id)).status).toBe(201)
 })
 
 test('a cancelled upload is gone', async () => {
-  const { id } = (await (await start('Cancel.txt', 1)).json()) as { id: string }
-  const cancel = () => alice.uploads[':uploadId'].$delete({ param: { uploadId: id } })
-  expect((await cancel()).status).toBe(204)
-  expect((await cancel()).status).toBe(404)
+  const { id, url } = await started('Cancel.txt', 1)
+  await send(url, text('x'))
+  expect((await cancel(id)).status).toBe(204)
+  expect(await env.FILES.head(keyOf(url))).toBeNull()
+  expect((await cancel(id)).status).toBe(404)
+})
+
+test('starting an upload cleans up the ones abandoned over a day ago', async () => {
+  const old = await started('Old.txt', 1)
+  const recent = await started('Recent.txt', 1)
+  await send(old.url, text('x'))
+  await send(recent.url, text('x'))
+  const dayAgo = Date.now() - 25 * 60 * 60 * 1000
+  await env.DB.prepare('UPDATE uploads SET created_at = ? WHERE id = ?').bind(dayAgo, old.id).run()
+
+  await started('Next.txt', 1)
+  expect(await env.FILES.head(keyOf(old.url))).toBeNull()
+  expect((await complete(old.id)).status).toBe(404)
+  expect((await complete(recent.id)).status).toBe(201)
 })
 
 test("other people can't read a file, or touch an upload", async () => {
   const id = await upload('Private.txt', text('secret'))
   expect((await content(id, {}, bob)).status).toBe(404)
 
-  const started = (await (await start('Mine.txt', 1)).json()) as { id: string }
-  expect((await send(started.id, 1, text('x'), bob)).status).toBe(404)
-  expect((await complete(started.id, [{ partNumber: 1, etag: 'x' }], bob)).status).toBe(404)
-  expect((await bob.uploads[':uploadId'].$delete({ param: { uploadId: started.id } })).status).toBe(404)
+  const mine = await started('Mine.txt', 1)
+  expect((await complete(mine.id, bob)).status).toBe(404)
+  expect((await cancel(mine.id, bob)).status).toBe(404)
   const json = { space_id: spaceId, area: 'library', name: 'x.txt', size: 1 } as const
   expect((await bob.uploads.$post({ json })).status).toBe(404)
 })

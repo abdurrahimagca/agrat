@@ -1,0 +1,8 @@
+{
+  "rules": [
+    {
+      "allowed": { "origins": ["https://agrat.space"], "methods": ["PUT"], "headers": ["content-type"] },
+      "maxAgeSeconds": 3600
+    }
+  ]
+}

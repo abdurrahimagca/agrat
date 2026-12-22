@@ -1,16 +1,10 @@
 import { Hono } from 'hono'
-import { bodyLimit } from 'hono/body-limit'
 import type { AppContext } from '../env'
-import { Failure } from '../lib/errors'
 import { binary, doc, empty, input, json } from '../lib/http'
 import { Created } from '../lib/schemas'
 import { findFile, serveFile } from './content'
-import { FileParams, NewUpload, PART_SIZE, PartParams, StartedUpload, UploadedPart, UploadedParts, UploadParams } from './schemas'
-import { cancelUpload, completeUpload, startUpload, uploadPart } from './uploads'
-
-const tooLarge = () => {
-  throw new Failure(413, 'too_large')
-}
+import { FileParams, NewUpload, StartedUpload, UploadParams } from './schemas'
+import { cancelUpload, completeUpload, startUpload } from './uploads'
 
 export const files = new Hono<AppContext>()
   .post(
@@ -19,29 +13,11 @@ export const files = new Hono<AppContext>()
       id: 'startUpload',
       summary: 'Start uploading a file',
       tag: 'files',
-      responses: { 201: json(StartedUpload, 'Send the parts next, then complete it') },
+      responses: { 201: json(StartedUpload, 'PUT the file to the URL next, then complete it') },
       errors: [404, 413],
     }),
     input('json', NewUpload),
-    async (c) => c.json(await startUpload(c.var.db, c.env.FILES, c.var.user.id, c.req.valid('json')), 201),
-  )
-  .put(
-    '/uploads/:uploadId/parts/:partNumber',
-    doc({
-      id: 'uploadPart',
-      summary: 'Send one part of a file, counting from 1',
-      tag: 'files',
-      bytesIn: true,
-      responses: { 200: json(UploadedPart, 'Keep this for completing the upload') },
-      errors: [404, 413],
-    }),
-    input('param', PartParams),
-    bodyLimit({ maxSize: PART_SIZE, onError: tooLarge }),
-    async (c) => {
-      const { uploadId, partNumber } = c.req.valid('param')
-      const bytes = await c.req.arrayBuffer()
-      return c.json(await uploadPart(c.var.db, c.env.FILES, c.var.user.id, uploadId, partNumber, bytes), 200)
-    },
+    async (c) => c.json(await startUpload(c.var.db, c.env, c.var.user.id, c.req.valid('json')), 201),
   )
   .post(
     '/uploads/:uploadId/complete',
@@ -50,14 +26,12 @@ export const files = new Hono<AppContext>()
       summary: 'Finish an upload and create the item',
       tag: 'files',
       responses: { 201: json(Created, 'The new item') },
-      errors: [404],
+      errors: [404, 409],
     }),
     input('param', UploadParams),
-    input('json', UploadedParts),
     async (c) => {
       const { uploadId } = c.req.valid('param')
-      const { parts } = c.req.valid('json')
-      return c.json(await completeUpload(c.var.db, c.env.FILES, c.var.user.id, uploadId, parts), 201)
+      return c.json(await completeUpload(c.var.db, c.env.FILES, c.var.user.id, uploadId), 201)
     },
   )
   .delete(

@@ -1,2 +1,5 @@
 ENVIRONMENT=development
 DEV_USER_EMAIL=you@example.com
+R2_BUCKET_URL=http://localhost:8787/cdn-cgi/local/r2/s3/agrat-files
+R2_ACCESS_KEY_ID=local
+R2_SECRET_ACCESS_KEY=local

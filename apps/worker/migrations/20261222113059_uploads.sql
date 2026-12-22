@@ -1,7 +1,6 @@
 CREATE TABLE `uploads` (
 	`id` text PRIMARY KEY NOT NULL,
 	`version_id` text NOT NULL,
-	`r2_upload_id` text NOT NULL,
 	`user_id` text NOT NULL,
 	`space_id` text NOT NULL,
 	`parent_id` text,
@@ -15,4 +14,5 @@ CREATE TABLE `uploads` (
 	CONSTRAINT "area_check" CHECK("area" IN ('inbox', 'library'))
 );
 --> statement-breakpoint
-CREATE INDEX `uploads_user` ON `uploads` (`user_id`,`created_at`);
+CREATE INDEX `uploads_user` ON `uploads` (`user_id`,`created_at`);--> statement-breakpoint
+ALTER TABLE `item_versions` DROP COLUMN `sha256`;

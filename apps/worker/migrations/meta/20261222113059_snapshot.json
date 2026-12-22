@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "4e6e0fca-b841-44d6-995a-3d477b2cf29a",
+  "id": "4b4eb757-3cbc-4902-a040-e9611a11d3ba",
   "prevId": "2afdaf57-e710-40c7-b8db-91e6cd12e1a0",
   "tables": {
     "annotations": {
@@ -667,13 +667,6 @@
           "notNull": true,
           "autoincrement": false
         },
-        "sha256": {
-          "name": "sha256",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
         "created_at": {
           "name": "created_at",
           "type": "integer",
@@ -1223,13 +1216,6 @@
         },
         "version_id": {
           "name": "version_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "r2_upload_id": {
-          "name": "r2_upload_id",
           "type": "text",
           "primaryKey": false,
           "notNull": true,

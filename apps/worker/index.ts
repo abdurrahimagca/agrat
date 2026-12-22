@@ -25,5 +25,4 @@ export default app
 export type AppType = typeof app
 export type { ErrorCode } from './lib/schemas'
 export type { Destination, Item, NewItem } from './items/schemas'
-export type { UploadedPart } from './files/schemas'
 export type { Space } from './spaces/schemas'

@@ -79,9 +79,9 @@
               "invalid_query",
               "invalid_path",
               "invalid_parent",
-              "invalid_parts",
               "invalid_range",
               "too_large",
+              "upload_incomplete",
               "unauthorized",
               "api_token_required",
               "auth_not_configured",
@@ -482,7 +482,7 @@
         ],
         "responses": {
           "201": {
-            "description": "Send the parts next, then complete it",
+            "description": "PUT the file to the URL next, then complete it",
             "content": {
               "application/json": {
                 "schema": {
@@ -493,16 +493,15 @@
                       "minLength": 1,
                       "maxLength": 64
                     },
-                    "part_size": {
-                      "type": "integer",
-                      "minimum": -9007199254740991,
-                      "maximum": 9007199254740991,
-                      "description": "Every part has this many bytes, except the last, which has the rest"
+                    "url": {
+                      "type": "string",
+                      "format": "uri",
+                      "description": "PUT the file here within an hour"
                     }
                   },
                   "required": [
                     "id",
-                    "part_size"
+                    "url"
                   ],
                   "additionalProperties": false
                 }
@@ -605,115 +604,6 @@
         }
       }
     },
-    "/uploads/{uploadId}/parts/{partNumber}": {
-      "put": {
-        "operationId": "uploadPart",
-        "summary": "Send one part of a file, counting from 1",
-        "tags": [
-          "files"
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/octet-stream": {
-              "schema": {
-                "type": "string",
-                "format": "binary"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Keep this for completing the upload",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "partNumber": {
-                      "type": "integer",
-                      "minimum": 1,
-                      "maximum": 128
-                    },
-                    "etag": {
-                      "type": "string",
-                      "minLength": 1,
-                      "maxLength": 256
-                    }
-                  },
-                  "required": [
-                    "partNumber",
-                    "etag"
-                  ],
-                  "additionalProperties": false
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Invalid input. issues lists each failing field",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Not signed in",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Not found, or not yours",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "413": {
-            "description": "Too large",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          }
-        },
-        "parameters": [
-          {
-            "in": "path",
-            "name": "uploadId",
-            "schema": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 64
-            },
-            "required": true
-          },
-          {
-            "in": "path",
-            "name": "partNumber",
-            "schema": {
-              "type": "number"
-            },
-            "required": true
-          }
-        ]
-      }
-    },
     "/uploads/{uploadId}/complete": {
       "post": {
         "operationId": "completeUpload",
@@ -772,6 +662,16 @@
                 }
               }
             }
+          },
+          "409": {
+            "description": "Conflicts with the current state",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
           }
         },
         "parameters": [
@@ -785,46 +685,7 @@
             },
             "required": true
           }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "properties": {
-                  "parts": {
-                    "minItems": 1,
-                    "maxItems": 128,
-                    "type": "array",
-                    "items": {
-                      "type": "object",
-                      "properties": {
-                        "partNumber": {
-                          "type": "integer",
-                          "minimum": 1,
-                          "maximum": 128
-                        },
-                        "etag": {
-                          "type": "string",
-                          "minLength": 1,
-                          "maxLength": 256
-                        }
-                      },
-                      "required": [
-                        "partNumber",
-                        "etag"
-                      ]
-                    }
-                  }
-                },
-                "required": [
-                  "parts"
-                ]
-              }
-            }
-          }
-        }
+        ]
       }
     },
     "/uploads/{uploadId}": {

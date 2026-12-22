@@ -35,10 +35,11 @@ export const json = (schema: StandardSchemaV1, description: string): DocResponse
   content: { 'application/json': { schema: resolver(schema) } },
 })
 
-const bytes = { 'application/octet-stream': { schema: { type: 'string', format: 'binary' } } } as const
-
 /** A response with the bytes of a file, for doc(). */
-export const binary = (description: string): DocResponse => ({ description, content: bytes })
+export const binary = (description: string): DocResponse => ({
+  description,
+  content: { 'application/octet-stream': { schema: { type: 'string', format: 'binary' } } },
+})
 
 /** A response without a body, for doc(). */
 export const empty = (description: string): DocResponse => ({ description })
@@ -57,8 +58,6 @@ export const doc = (route: {
   id: string
   summary: string
   tag: string
-  /** Set when the request body is raw bytes. JSON bodies come from input(). */
-  bytesIn?: boolean
   responses: Record<number, DocResponse>
   /** Which errors it can answer with, besides 400 and 401. */
   errors?: (keyof typeof errorResponses)[]
@@ -68,7 +67,6 @@ export const doc = (route: {
     operationId: route.id,
     summary: route.summary,
     tags: [route.tag],
-    ...(route.bytesIn && { requestBody: { required: true, content: bytes } }),
     responses: { ...route.responses, 401: notSignedIn, ...Object.fromEntries(errors) },
   })
 }

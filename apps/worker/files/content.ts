@@ -5,12 +5,12 @@ import { Failure } from '../lib/errors'
 import { formatOf } from './formats'
 import { parseRange } from './range'
 
-type StoredFile = { name: string; r2_key: string; size: number; sha256: string }
+type StoredFile = { name: string; r2_key: string; size: number; version_id: string }
 
 /** The current version of a file. Throws not_found unless it's the user's own live file. */
 export async function findFile(db: Database, userId: string, itemId: string): Promise<StoredFile> {
   const file = await db
-    .select({ name: items.name, r2_key: itemVersions.r2_key, size: itemVersions.size, sha256: itemVersions.sha256 })
+    .select({ name: items.name, r2_key: itemVersions.r2_key, size: itemVersions.size, version_id: itemVersions.id })
     .from(items)
     .innerJoin(itemVersions, eq(itemVersions.id, items.current_version_id))
     .where(and(eq(items.id, itemId), eq(items.user_id, userId), isLive()))
@@ -23,7 +23,7 @@ type Conditions = { range?: string; ifRange?: string; ifNoneMatch?: string }
 
 /** Answers 200 with the whole file, 206 with the requested range, or 304 if the browser already has this version. */
 export async function serveFile(bucket: R2Bucket, file: StoredFile, conditions: Conditions): Promise<Response> {
-  const etag = `"${file.sha256}"`
+  const etag = `"${file.version_id}"`
   const headers = new Headers({
     etag,
     'accept-ranges': 'bytes',

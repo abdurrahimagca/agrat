@@ -8,6 +8,10 @@ export type Env = {
   ASSETS: Fetcher
   ACCESS_TEAM_DOMAIN: string
   ACCESS_AUD: string
+  /** Secrets for signing upload URLs. */
+  R2_BUCKET_URL: string
+  R2_ACCESS_KEY_ID: string
+  R2_SECRET_ACCESS_KEY: string
   /** Only set in .dev.vars, never in wrangler vars. */
   ENVIRONMENT?: string
   DEV_USER_EMAIL?: string

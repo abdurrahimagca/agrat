@@ -16,7 +16,6 @@ test('the OpenAPI document covers every route', async () => {
     '/uploads',
     '/uploads/{uploadId}',
     '/uploads/{uploadId}/complete',
-    '/uploads/{uploadId}/parts/{partNumber}',
   ])
 })
 

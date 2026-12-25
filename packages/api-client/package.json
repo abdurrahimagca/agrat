@@ -1,0 +1,17 @@
+{
+  "name": "@agrat/api-client",
+  "private": true,
+  "type": "module",
+  "exports": "./index.ts",
+  "scripts": {
+    "generate": "cargo run --quiet --locked --bin openapi > openapi.json && openapi-typescript openapi.json -o schema.ts",
+    "check": "tsc --noEmit --strict --moduleResolution bundler --module esnext --target es2022 index.ts"
+  },
+  "dependencies": {
+    "openapi-fetch": "^0.17.0"
+  },
+  "devDependencies": {
+    "openapi-typescript": "^7.10.0",
+    "typescript": "^5.9.3"
+  }
+}

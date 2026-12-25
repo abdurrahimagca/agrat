@@ -1,0 +1,20 @@
+[package]
+name = "agrat-api"
+version = "0.1.0"
+license = "MIT"
+description = "HTTP API for agrat"
+edition = "2024"
+publish = false
+default-run = "agrat-api"
+
+[dependencies]
+axum = "0.8"
+object_store = { version = "0.12", default-features = false, features = ["aws", "tls-webpki-roots"] }
+reqwest = { version = "0.12", default-features = false }
+uuid = { version = "1", features = ["v4"] }
+sqlx = { version = "0.8", default-features = false, features = ["runtime-tokio", "tls-rustls", "postgres", "migrate", "macros"] }
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "net", "signal", "time"] }
+utoipa = "5"
+
+[dev-dependencies]
+tower = { version = "0.5", features = ["util"] }

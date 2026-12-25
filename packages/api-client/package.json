@@ -4,14 +4,21 @@
   "type": "module",
   "exports": "./index.ts",
   "scripts": {
-    "generate": "cargo run --quiet --locked --bin openapi > openapi.json && openapi-typescript openapi.json -o schema.ts",
+    "test": "bun test",
+    "generate": "cargo run --quiet --locked --bin openapi > openapi.json && orval",
     "check": "tsc --noEmit --strict --moduleResolution bundler --module esnext --target es2022 index.ts"
   },
   "dependencies": {
-    "openapi-fetch": "^0.17.0"
+    "@tanstack/react-query": "^5.90.0"
+  },
+  "peerDependencies": {
+    "react": "^19.0.0"
   },
   "devDependencies": {
-    "openapi-typescript": "^7.10.0",
-    "typescript": "^5.9.3"
+    "@types/react": "^19.0.0",
+    "orval": "8.55.0",
+    "prettier": "^3.10.3",
+    "react": "^19.0.0",
+    "typescript": "~6.0.3"
   }
 }

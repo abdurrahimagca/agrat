@@ -29,14 +29,12 @@ Locally there's no Cloudflare Access: requests to `localhost` sign in as `DEV_US
 
 ## Rust API
 
-The new API runs alongside the Worker. Install stable Rust, Bun, Docker Compose OpenSSL and curl 7.75+ (with AWS SigV4).
+The new API runs alongside the Worker. Install stable Rust, Bun, Docker Compose and curl 7.75+ (with AWS SigV4).
 From the repository root, start the local services and API with
 
 ```sh
 bun install --frozen-lockfile
-sh apps/api/start-local.sh
-. apps/api/local.sh
-cargo run --locked -p agrat-api
+bun api:dev
 ```
 
 The API applies pending SQLx migrations before listening on `127.0.0.1:3000`.
@@ -44,26 +42,27 @@ Set `API_ADDR` to override the address. `GET /health` checks the process.
 `GET /ready` returns 200 when Postgres responds within two seconds and 503 otherwise.
 
 The startup script runs Postgres and SeaweedFS on loopback and creates a private
-local S3 bucket. It generates a local password in the ignored file `apps/api/.env.s3-secret`. Source `apps/api/local.sh` in each new shell for local use only.
-Run the following checks with those services running. The tests create a disposable
+local S3 bucket. It generates a local password in the ignored file `apps/api/.env.s3-secret`.
+`bun api:test` starts the same services automatically. The tests create a disposable
 database and write and delete a randomly named object in the local bucket.
 
 ```sh
 cargo fmt --all --check
 cargo clippy --locked --workspace --all-targets -- -D warnings
-cargo test --locked --workspace -- --include-ignored
+bun api:test
 ```
 
-After changing the API, regenerate and commit the OpenAPI document and TypeScript
-types in `packages/api-client`. Generation works without a running server or database.
+After changing the API, regenerate and commit the OpenAPI document and Orval React Query
+client in `packages/api-client`. Generation works without a running server or database.
 
 ```sh
 bun run --filter @agrat/api-client generate
 bun run --filter @agrat/api-client check
 ```
 
-Use `createApiClient()` from `@agrat/api-client` for same-origin requests or pass
-a base URL. Stop both services with `docker compose down`. Named volumes retain the data.
+Import `useHealth` and `useReady` from `@agrat/api-client` under a TanStack
+`QueryClientProvider`. Requests use the same origin. HTTP errors reject the query.
+Stop both services with `bun api:down`. Named volumes retain the data.
 
 ### S3-compatible storage
 

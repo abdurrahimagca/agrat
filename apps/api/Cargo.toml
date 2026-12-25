@@ -18,14 +18,3 @@ utoipa = "5"
 
 [dev-dependencies]
 tower = { version = "0.5", features = ["util"] }
-
-[lib]
-path = "lib.rs"
-
-[[bin]]
-name = "agrat-api"
-path = "main.rs"
-
-[[bin]]
-name = "openapi"
-path = "openapi.rs"

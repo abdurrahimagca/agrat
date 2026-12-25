@@ -29,7 +29,8 @@ Locally there's no Cloudflare Access: requests to `localhost` sign in as `DEV_US
 
 ## Rust API
 
-The new API runs alongside the Worker. Install stable Rust, Bun, Docker Compose and curl 7.75+ (with AWS SigV4).
+The new API runs alongside the Worker. Install Rust with rustup, Bun and Docker Compose.
+`rust-toolchain.toml` pins the Rust version.
 From the repository root, start the local services and API with
 
 ```sh

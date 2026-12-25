@@ -1,6 +1,9 @@
 use sqlx::{PgPool, postgres::PgConnectOptions};
 use std::env;
-use tokio::net::TcpListener;
+use tokio::{
+    net::TcpListener,
+    signal::unix::{SignalKind, signal},
+};
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -15,14 +18,17 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let addr = env::var("API_ADDR").unwrap_or_else(|_| "127.0.0.1:3000".into());
     let listener = TcpListener::bind(addr).await?;
     eprintln!("Listening on {}", listener.local_addr()?);
+    let mut interrupt = signal(SignalKind::interrupt())?;
+    let mut terminate = signal(SignalKind::terminate())?;
     axum::serve(
         listener,
         agrat_api::router(pool).layer(axum::Extension(storage)),
     )
-    .with_graceful_shutdown(async {
-        tokio::signal::ctrl_c()
-            .await
-            .expect("install Ctrl-C handler")
+    .with_graceful_shutdown(async move {
+        tokio::select! {
+            _ = interrupt.recv() => {}
+            _ = terminate.recv() => {}
+        }
     })
     .await?;
     Ok(())

@@ -27,22 +27,21 @@ if (Bun.argv[2] === "down") {
 
 await $`docker compose up -d --wait postgres s3`.env(env);
 
-const bucket = new URL(env.S3_BUCKET, env.S3_ENDPOINT).href;
-const curl = [
-  "curl",
-  "-fsS",
-  "--retry",
-  "5",
-  "--retry-connrefused",
-  "--aws-sigv4",
-  `aws:amz:${env.S3_REGION}:s3`,
-  "-u",
-  `${env.S3_ACCESS_KEY_ID}:${env.S3_SECRET_ACCESS_KEY}`,
-  bucket,
-];
-if (Bun.spawnSync([...curl, "--head"]).exitCode !== 0) {
-  const result = Bun.spawnSync([...curl, "-X", "PUT"], { stderr: "inherit" });
-  if (!result.success) throw new Error("Could not create the local S3 bucket");
+const weed = (command: string) =>
+  $`docker compose exec -T s3 weed shell < ${Buffer.from(command)}`
+    .env(env)
+    .quiet()
+    .text();
+const bucketExists = async () =>
+  (await weed("s3.bucket.list"))
+    .split("\n")
+    .some((line) => line.replace(/^[>\s]+/, "").split(/\s/)[0] === env.S3_BUCKET);
+
+if (!(await bucketExists())) {
+  // weed shell exits with 0 even when a command fails.
+  const output = await weed(`s3.bucket.create -name ${env.S3_BUCKET}`);
+  if (!(await bucketExists()))
+    throw new Error(`Could not create the local S3 bucket:\n${output}`);
 }
 
 const args =

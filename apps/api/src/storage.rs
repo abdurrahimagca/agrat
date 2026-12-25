@@ -1,6 +1,6 @@
 //! Direct transfers of encrypted chunks. Callers must authorize the upload ID
 //! before issuing links. Signed URLs are bearer credentials and must not be logged.
-use std::{env, time::Duration};
+use std::time::Duration;
 
 use axum::http::Method;
 use object_store::{
@@ -11,6 +11,8 @@ use object_store::{
 };
 use reqwest::Url;
 use uuid::Uuid;
+
+use crate::config::S3Config;
 
 const LINK_TTL: Duration = Duration::from_secs(300);
 
@@ -29,13 +31,6 @@ impl Chunk {
     }
 }
 
-fn required(name: &str) -> Result<String, String> {
-    env::var(name)
-        .ok()
-        .filter(|value| !value.trim().is_empty())
-        .ok_or_else(|| format!("{name} is required"))
-}
-
 fn endpoint(value: &str) -> Result<Url, String> {
     let url = Url::parse(value).map_err(|_| "Invalid S3_ENDPOINT")?;
     let local = matches!(url.host_str(), Some("localhost" | "127.0.0.1" | "[::1]"));
@@ -52,15 +47,15 @@ fn endpoint(value: &str) -> Result<Url, String> {
 }
 
 impl Storage {
-    pub fn from_env() -> Result<Self, String> {
-        let url = endpoint(&required("S3_ENDPOINT")?)?;
+    pub fn new(config: S3Config) -> Result<Self, String> {
+        let url = endpoint(&config.endpoint)?;
         let store = AmazonS3Builder::new()
             .with_endpoint(url.origin().ascii_serialization())
             .with_allow_http(url.scheme() == "http")
-            .with_bucket_name(required("S3_BUCKET")?)
-            .with_region(required("S3_REGION")?)
-            .with_access_key_id(required("S3_ACCESS_KEY_ID")?)
-            .with_secret_access_key(required("S3_SECRET_ACCESS_KEY")?)
+            .with_bucket_name(config.bucket)
+            .with_region(config.region)
+            .with_access_key_id(config.access_key_id)
+            .with_secret_access_key(config.secret_access_key)
             .build()
             .map_err(|_| "Invalid S3 configuration")?;
         Ok(Self(store))

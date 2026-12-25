@@ -12,7 +12,6 @@
   "paths": {
     "/health": {
       "get": {
-        "tags": [],
         "operationId": "health",
         "responses": {
           "200": {
@@ -23,7 +22,6 @@
     },
     "/ready": {
       "get": {
-        "tags": [],
         "operationId": "ready",
         "responses": {
           "200": {

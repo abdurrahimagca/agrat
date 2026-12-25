@@ -1,10 +1,13 @@
-use agrat_api::storage::{Chunk, Storage};
+use agrat_api::{
+    config::S3Config,
+    storage::{Chunk, Storage},
+};
 use uuid::Uuid;
 
 #[tokio::test]
 #[ignore = "requires a disposable S3 bucket"]
 async fn direct_chunk_transfer() {
-    let store = Storage::from_env().unwrap();
+    let store = Storage::new(S3Config::from_env().unwrap()).unwrap();
     let chunk = Chunk {
         upload_id: Uuid::new_v4(),
         index: 7,

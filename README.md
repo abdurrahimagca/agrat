@@ -53,6 +53,10 @@ cargo clippy --locked --workspace --all-targets -- -D warnings
 bun api:test
 ```
 
+Each domain in `apps/api/src` has a `routes.rs` with its own `router()`, merged in `lib.rs`.
+Register handlers with `routes!` so they also appear in the OpenAPI document. Shared
+dependencies live in `AppState`, and `config.rs` reads all environment variables.
+
 After changing the API, regenerate and commit the OpenAPI document and Orval React Query
 client in `packages/api-client`. Generation works without a running server or database.
 

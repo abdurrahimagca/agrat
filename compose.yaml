@@ -1,0 +1,36 @@
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: agrat
+      POSTGRES_PASSWORD: agrat
+      POSTGRES_DB: agrat
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "agrat"]
+      interval: 2s
+      timeout: 3s
+      retries: 15
+
+  s3:
+    image: chrislusf/seaweedfs:4.17
+    entrypoint: ["weed", "mini", "-dir=/data", "-ip=127.0.0.1"]
+    environment:
+      AWS_ACCESS_KEY_ID: agrat-local
+      AWS_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY:?Run bun api:dev}
+    ports:
+      - "127.0.0.1:8333:8333"
+    volumes:
+      - s3-data:/data
+    healthcheck:
+      test: ["CMD", "nc", "-z", "127.0.0.1", "8333"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+volumes:
+  postgres-data:
+  s3-data:

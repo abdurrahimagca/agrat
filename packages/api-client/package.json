@@ -1,0 +1,24 @@
+{
+  "name": "@agrat/api-client",
+  "private": true,
+  "type": "module",
+  "exports": "./index.ts",
+  "scripts": {
+    "test": "bun test",
+    "generate": "cargo run --quiet --locked --bin openapi > openapi.json && orval",
+    "check": "tsc --noEmit --strict --moduleResolution bundler --module esnext --target es2022 index.ts"
+  },
+  "dependencies": {
+    "@tanstack/react-query": "^5.90.0"
+  },
+  "peerDependencies": {
+    "react": "^19.0.0"
+  },
+  "devDependencies": {
+    "@types/react": "^19.0.0",
+    "orval": "8.55.0",
+    "prettier": "^3.10.3",
+    "react": "^19.0.0",
+    "typescript": "~6.0.3"
+  }
+}

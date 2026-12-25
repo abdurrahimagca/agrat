@@ -27,6 +27,63 @@ bun run test
 
 Locally there's no Cloudflare Access: requests to `localhost` sign in as `DEV_USER_EMAIL`. This works only when `ENVIRONMENT=development` is set in `.dev.vars`, and that file is never deployed.
 
+## Rust API
+
+The new API runs alongside the Worker. Install Rust with rustup, Bun and Docker Compose.
+`rust-toolchain.toml` pins the Rust version.
+From the repository root, start the local services and API with
+
+```sh
+bun install --frozen-lockfile
+bun api:dev
+```
+
+The API applies pending SQLx migrations before listening on `127.0.0.1:3000`.
+Set `API_ADDR` to override the address. `GET /health` checks the process.
+`GET /ready` returns 200 when Postgres responds within two seconds and 503 otherwise.
+
+The startup script runs Postgres and SeaweedFS on loopback and creates a private
+local S3 bucket. It generates a local password in the ignored file `apps/api/.env.s3-secret`.
+`bun api:test` starts the same services automatically. The tests create a disposable
+database and write and delete a randomly named object in the local bucket.
+
+```sh
+cargo fmt --all --check
+cargo clippy --locked --workspace --all-targets -- -D warnings
+bun api:test
+```
+
+Each domain in `apps/api/src` has a `routes.rs` with its own `router()`, merged in `lib.rs`.
+Register handlers with `routes!` so they also appear in the OpenAPI document. Shared
+dependencies live in `AppState`, and `config.rs` reads all environment variables.
+
+After changing the API, regenerate and commit the OpenAPI document and Orval React Query
+client in `packages/api-client`. Generation works without a running server or database.
+
+```sh
+bun run --filter @agrat/api-client generate
+bun run --filter @agrat/api-client check
+```
+
+Import `useHealth` and `useReady` from `@agrat/api-client` under a TanStack
+`QueryClientProvider`. Requests use the same origin. HTTP errors reject the query.
+Stop both services with `bun api:down`. Named volumes retain the data.
+
+### S3-compatible storage
+
+For another provider, set `S3_ENDPOINT` to the HTTPS origin without a bucket
+or path, `S3_REGION` to the signing region (use `auto` for R2), and `S3_BUCKET`
+to a private, pre-created bucket. Supply `S3_ACCESS_KEY_ID` and `S3_SECRET_ACCESS_KEY`
+as server secrets scoped to read, write and delete objects in that bucket.
+The provider must support path-style requests. For browser transfers, allow
+GET and PUT from the app origin in the bucket CORS policy.
+
+The storage module signs five-minute PUT and GET URLs for encrypted chunks.
+Retries use the same upload UUID and chunk index. A PUT link permits replacement
+until it expires. Keep URLs out of logs. No HTTP route issues links yet.
+Before exposing them, check authentication and ownership and enforce upload
+finalization. The readiness probe only checks Postgres.
+
 ## Deploy
 
 Every push to `main` is checked, tested, built and deployed by GitHub Actions (`.github/workflows/ci.yml`). Pull requests only run the checks.

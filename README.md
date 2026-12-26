@@ -29,23 +29,9 @@ Rebuild after changing the frontend.
 With that server running, install Chromium once with `cd apps/web && bunx playwright install chromium`
 and run `bun run smoke` from that directory. Set `WEB_URL` for a different origin.
 
-### Worker API
-
-The existing Cloudflare API is available separately on port 8787.
-Wrangler needs the built React assets for local static hosting.
-
-```sh
-cp apps/worker/.dev.vars.example apps/worker/.dev.vars
-bun run --filter @agrat/worker migrate:local
-bun run build
-bun run --filter @agrat/worker dev
-```
-
-Locally there's no Cloudflare Access: requests to `localhost` sign in as `DEV_USER_EMAIL`. This works only when `ENVIRONMENT=development` is set in `.dev.vars`, and that file is never deployed.
-
 ## Rust API
 
-The new API runs alongside the Worker. Install Rust with rustup, Bun and Docker Compose.
+Install Rust with rustup, Bun and Docker Compose.
 `rust-toolchain.toml` pins the Rust version.
 From the repository root, start the local services and API with
 
@@ -88,7 +74,7 @@ Stop both services with `bun api:down`. Named volumes retain the data.
 ### S3-compatible storage
 
 For another provider, set `S3_ENDPOINT` to the HTTPS origin without a bucket
-or path, `S3_REGION` to the signing region (use `auto` for R2), and `S3_BUCKET`
+or path, `S3_REGION` to the signing region, and `S3_BUCKET`
 to a private, pre-created bucket. Supply `S3_ACCESS_KEY_ID` and `S3_SECRET_ACCESS_KEY`
 as server secrets scoped to read, write and delete objects in that bucket.
 The provider must support path-style requests. For browser transfers, allow
@@ -99,24 +85,6 @@ Retries use the same upload UUID and chunk index. A PUT link permits replacement
 until it expires. Keep URLs out of logs. No HTTP route issues links yet.
 Before exposing them, check authentication and ownership and enforce upload
 finalization. The readiness probe only checks Postgres.
-
-## Deploy
-
-The Cloudflare Worker serves the React preview from `apps/web/dist`.
-This workflow does not deploy the Rust API.
-
-Every push to `main` is checked, tested, built and deployed by GitHub Actions (`.github/workflows/ci.yml`). Pull requests only run the checks.
-
-One-time setup:
-
-1. Create the database and bucket with `bunx wrangler d1 create agrat` and `bunx wrangler r2 bucket create agrat-files`. Put the database id in `apps/worker/wrangler.jsonc`, and say no when Wrangler offers to edit the config, because the bindings are already there.
-2. Add a custom domain to the Worker.
-3. In Zero Trust, create an Access application for that domain. Allow your email, and add a Bypass policy for `/share/*`.
-4. Put the team domain and the application's AUD tag in `ACCESS_TEAM_DOMAIN` and `ACCESS_AUD` in `wrangler.jsonc`. None of these values are secrets.
-5. Create a Cloudflare API token from the **Edit Cloudflare Workers** template, and add **Account → D1 → Edit**.
-6. In the GitHub repo, add the secrets `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` under a `production` environment.
-
-Migrations run before each deploy, so they must stay backward compatible with the running Worker.
 
 ## License
 

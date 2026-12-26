@@ -1,1 +1,0 @@
-ALTER TABLE `item_versions` DROP COLUMN `sha256`;

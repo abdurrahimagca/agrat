@@ -10,20 +10,36 @@ Status: pre-alpha.
 
 ## Development
 
-Requires Bun.
+The React and TypeScript app in `apps/web` uses the [web design](https://app.notion.com/p/43e5a910512381d29de8fe92dd1f3cc1).
+Run these commands at the repository root.
 
 ```sh
-bun install
-cp apps/worker/.dev.vars.example apps/worker/.dev.vars
-bun run --filter @agrat/worker migrate:local
-bun run --filter @agrat/web build
+bun install --frozen-lockfile
 bun run dev
-bun run test
 ```
 
-- **`.dev.vars`:** signs you in locally as `DEV_USER_EMAIL`.
-- **Web build:** the Worker serves `apps/web/dist`.
-- **`bun run dev`:** starts the Worker on `:8787` and Vite on `:5173`.
+Vite serves the preview on port 5173 and proxies health checks to the Rust API on port 3000.
+The sample library works without the API. New notes and folders disappear on refresh.
+Draw previews the canvas layout. Editing, drawing strokes and uploads are still pending.
+
+To serve the built app and API on one origin, run `bun run build` then `bun api:dev`.
+Open http://127.0.0.1:3000. Axum reads `apps/web/dist` relative to the working directory.
+Rebuild after changing the frontend.
+
+With that server running, install Chromium once with `cd apps/web && bunx playwright install chromium`
+and run `bun run smoke` from that directory. Set `WEB_URL` for a different origin.
+
+### Worker API
+
+The existing Cloudflare API is available separately on port 8787.
+Wrangler needs the built React assets for local static hosting.
+
+```sh
+cp apps/worker/.dev.vars.example apps/worker/.dev.vars
+bun run --filter @agrat/worker migrate:local
+bun run build
+bun run --filter @agrat/worker dev
+```
 
 Locally there's no Cloudflare Access: requests to `localhost` sign in as `DEV_USER_EMAIL`. This works only when `ENVIRONMENT=development` is set in `.dev.vars`, and that file is never deployed.
 
@@ -85,6 +101,9 @@ Before exposing them, check authentication and ownership and enforce upload
 finalization. The readiness probe only checks Postgres.
 
 ## Deploy
+
+The Cloudflare Worker serves the React preview from `apps/web/dist`.
+This workflow does not deploy the Rust API.
 
 Every push to `main` is checked, tested, built and deployed by GitHub Actions (`.github/workflows/ci.yml`). Pull requests only run the checks.
 

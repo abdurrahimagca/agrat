@@ -4,6 +4,7 @@ pub mod state;
 pub mod storage;
 
 use axum::Router;
+use tower_http::services::ServeDir;
 use utoipa::OpenApi;
 use utoipa_axum::router::OpenApiRouter;
 
@@ -17,7 +18,8 @@ fn routes() -> OpenApiRouter<AppState> {
 }
 
 pub fn router(state: AppState) -> Router {
-    routes().with_state(state).into()
+    let app: Router = routes().with_state(state).into();
+    app.fallback_service(ServeDir::new("apps/web/dist"))
 }
 
 pub fn openapi() -> utoipa::openapi::OpenApi {

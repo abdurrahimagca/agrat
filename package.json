@@ -7,7 +7,7 @@
     "api:dev": "bun apps/api/local.ts dev",
     "api:test": "bun apps/api/local.ts test",
     "api:down": "bun apps/api/local.ts down",
-    "dev": "bun run --filter './apps/{web,worker}' dev",
+    "dev": "bun run --filter @agrat/web dev",
     "build": "bun run --filter ./apps/web build",
     "check": "bun run --filter '*' check",
     "test": "bun run --filter '*' test"

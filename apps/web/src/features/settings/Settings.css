@@ -1,0 +1,9 @@
+.settings { background: var(--sheet) }
+.settings > div { margin: 0 auto; max-width: var(--dialog-w) }
+.settings h2 { margin: var(--s-6) 0 var(--s-2); font-size: var(--text-lead); font-weight: 600 }
+.settings h2:first-child { margin-top: 0 }
+.settings ul { margin: 0; padding: 0; list-style: none; border: 1px solid var(--rule); border-radius: var(--radius) }
+.settings li { display: flex; align-items: center; justify-content: space-between; padding: var(--s-2); min-height: var(--header-h) }
+.settings li + li { border-top: 1px solid var(--rule) }
+.settings li > div { padding: 0 var(--s-2) }
+.settings li > a { flex: 1; justify-content: space-between; padding: 0 var(--s-2) }

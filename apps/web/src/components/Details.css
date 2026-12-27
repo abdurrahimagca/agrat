@@ -1,0 +1,5 @@
+dl { margin: 0; padding: var(--s-4); border: 1px solid var(--rule); border-radius: var(--radius); overflow-wrap: anywhere }
+dt { color: var(--ink-3); font-size: var(--text-meta) }
+dd { margin: 0; font-variant-numeric: tabular-nums }
+dl div + div { margin-top: var(--s-3) }
+@media print { dt { color: black } }

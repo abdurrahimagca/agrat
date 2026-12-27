@@ -1,0 +1,10 @@
+.field { display: flex; flex-direction: column; gap: var(--s-1) }
+.control { display: flex; border: 1px solid var(--edge); border-radius: var(--radius) }
+.control:focus-within { outline: var(--focus-w) solid var(--focus); outline-offset: -1px }
+.field[data-invalid] .control, .field[data-invalid] .code input { border-color: var(--ink) }
+.field[data-invalid] > div:last-child { font-size: var(--text-meta) }
+.control input { min-height: var(--control-h-large); padding: 0 var(--s-3); text-overflow: ellipsis }
+.control input:focus-visible { outline: none }
+.control button { min-width: var(--control-h-large) }
+.code { display: flex; gap: var(--s-2) }
+.code input { width: 0; padding: 0; min-height: var(--control-h-large); text-align: center; border: 1px solid var(--edge) }

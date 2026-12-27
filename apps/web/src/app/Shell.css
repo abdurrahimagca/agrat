@@ -1,0 +1,21 @@
+main header {
+  display: flex;
+  align-items: center;
+  flex: none;
+  padding: 0 var(--s-2);
+  height: var(--header-h);
+  border-bottom: 1px solid var(--rule);
+  font-weight: 500;
+}
+main header span { margin-left: var(--s-3); margin-right: 120px }
+section {
+  overflow: auto;
+  flex: 1;
+  container-type: size;
+  background: var(--panel);
+  padding: clamp(8px, 2vw, 24px);
+}
+@media (max-width: 600px) {
+  main header { padding-left: 0 }
+  main header span { margin-left: var(--s-1) }
+}

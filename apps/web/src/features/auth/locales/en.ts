@@ -1,0 +1,33 @@
+export default {
+  signIn: "Sign in",
+  signOut: "Sign out",
+  createAccount: "Create account",
+  invite: "Invite",
+
+  authenticator: "Authenticator",
+  setupKey: "Setup key",
+  copySetupKey: "Copy setup key",
+  copied: "Copied",
+  openAuthenticator: "Open in an authenticator app",
+
+  recovery: "Recovery",
+  recoverAccount: "Recover account",
+  recoveryKit: "Recovery kit",
+  recoveryKey: "Recovery key",
+  secretQuestion: "Secret question",
+  secretAnswer: "Secret answer",
+  saveKit: "Save kit",
+  printKit: "Print kit",
+  kitFile: "Kit file",
+  openKitFile: "Open kit file",
+
+  sameAsPassword: "Use something other than your password",
+  wrongSignIn: "Wrong username, password or code",
+  wrongInvite: "Invite is wrong, used or expired",
+  usernameTaken: "Username taken",
+  wrongEnrollmentCode: "Wrong code, or more than 15 minutes passed",
+  wrongRecovery: "Wrong username, recovery key or answer",
+  cookieBlocked: "This browser blocked the sign-in cookie",
+  signInAgain: "Sign out and in again first",
+  signOutFailed: "Couldn't sign out",
+} as const;

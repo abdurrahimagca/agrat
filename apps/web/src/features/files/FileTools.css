@@ -1,0 +1,13 @@
+.tools {
+  position: absolute;
+  right: 0;
+  top: var(--s-2);
+  display: flex;
+  align-items: center;
+  padding: 0 var(--s-2);
+}
+.tools button[aria-pressed=true] { background: var(--ink); color: var(--on-ink) }
+.tools button[aria-pressed=true]:hover { background: var(--ink-2) }
+.papers { display: flex; gap: var(--s-2) }
+.papers button { flex: 1; padding: 0 var(--s-4); border: 1px solid var(--edge) }
+.papers [aria-pressed=true] { outline: 2px solid var(--focus); outline-offset: 2px }

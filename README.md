@@ -18,16 +18,37 @@ bun install --frozen-lockfile
 bun run dev
 ```
 
-Vite serves the preview on port 5173 and proxies health checks to the Rust API on port 3000.
-The sample library works without the API. New notes and folders disappear on refresh.
+Vite serves the app on port 5173 and passes API requests to the Rust API on port 3000,
+which has to be running to sign in. Set `API_URL` if it's elsewhere. Create an account
+with a code from `bun api:invite`.
+The files are samples. New notes and folders disappear on refresh.
 Draw previews the canvas layout. Editing, drawing strokes and uploads are still pending.
+
+The app is in `apps/web/src`:
+
+- `app` has the pages (`router.tsx`), the sidebar and the styles every screen shares.
+- `features` has a folder for each part: `auth`, `settings`, `files` and `keys`. Its screens,
+  logic, styles, texts and tests are all in there.
+- `components` are the shared ones, built on [Base UI](https://base-ui.com) and styled with
+  the design tokens. `Icon.tsx` is the only file that imports [Hugeicons](https://hugeicons.com).
+- `i18n` sets up [i18next](https://www.i18next.com). The app is in English and Turkish, and starts
+  in the browser's language. Texts are in the `locales` folder of each feature. A text missing
+  in Turkish fails the type check.
+
+Routing uses TanStack Router. Signup and recovery keep their steps inside one page, because what
+they hold is secret and must stay out of the URL. TanStack Query holds what the server says,
+including who is signed in. The locked account key stays in the browser's `localStorage`, see
+`features/auth/session.ts`.
+Axum serves `index.html` for every path that isn't a file or part of the API.
 
 To serve the built app and API on one origin, run `bun run build` then `bun api:dev`.
 Open http://127.0.0.1:3000. Axum reads `apps/web/dist` relative to the working directory.
 Rebuild after changing the frontend.
 
 With that server running, install Chromium once with `cd apps/web && bunx playwright install chromium`
-and run `bun run smoke` from that directory. Set `WEB_URL` for a different origin.
+and run `bun run smoke` from that directory. Set `WEB_URL` for a different origin
+and `SCREENSHOTS` to a folder to save a picture of each account screen. It creates accounts
+in the local database and waits for a new authenticator code, so it takes about a minute.
 
 ## Rust API
 
@@ -84,8 +105,8 @@ and takes a `Session` extractor. The contract tests check anonymous access.
 
 ### Rust modules
 
-The API runs as one process. Workflows such as `signup/`, `signin/` and
-`recovery/` sit beside `user/`, `device/`, `attempts/`, `invite/`, `enrollment/`, `session/`
+The API runs as one process. Workflows such as `signup/`, `signin/`,
+`recovery/` and `account/` sit beside `user/`, `device/`, `attempts/`, `invite/`, `enrollment/`, `session/`
 and `auth/` in `apps/api/src`. Each module exposes its operations through
 `mod.rs` and keeps its repository private.
 The initiating workflow passes a transaction to the operations it calls.
@@ -127,9 +148,11 @@ previous sessions. Login and recovery have independent failed-attempt cooldowns.
 Names without an account get the same login cooldown, so it doesn't reveal which
 usernames exist. Login counts start over a day after the last wrong try.
 
-Use `apps/web/password.ts` to derive the password credential. Every client must use the
+Use `apps/web/src/features/keys/password.ts` to derive the password credential. Every client must use the
 same Argon2id settings and salt, because the server can't tell if one skips them.
 Changing them changes everyone's credentials.
+`apps/web/src/features/keys/passphrase.ts` refuses passwords and answers that are easy to guess and suggests
+passphrases. It works on the device and loads its word lists only when needed.
 
 A device that signed in before has its own login cooldown, so strangers who lock the
 account can't lock out its owner. Browsers prove this with a cookie. Native apps keep
@@ -137,7 +160,7 @@ account can't lock out its owner. Browsers prove this with a cookie. Native apps
 after 400 days without a sign-in, after a recovery, or when its session is ended from
 another device. Signing in again on a device ends its previous session.
 
-Use `apps/web/recovery.ts` to create the kit and derive credentials locally.
+Use `apps/web/src/features/keys/recovery.ts` to create the kit and derive credentials locally.
 Save the username, random key and custom question together. Keep the answer
 separate. Choose several unrelated words (at least 20 characters). A predictable
 answer leaves a stolen kit at risk. Send only the nested `recovery` credentials.
@@ -151,13 +174,17 @@ To replace a kit, sign in and call `POST /auth/recovery/rotate` with the passwor
 credential, a fresh TOTP code and new recovery credentials. This cancels pending
 recovery.
 
+`POST /auth/password` changes the password and forgets every other device. The kit stays
+valid. `POST /auth/account/delete` deletes the account, and its username becomes free.
+Both need a session, the password credential and a fresh TOTP code.
+
 Each account has a random account key, made on the device at signup. The server stores
 two copies it can't open, one locked with the password and one with the kit and answer.
 Both are encrypted again with a key from `AUTH_SECRET`, so a stolen database can't be
 used to guess passwords. Someone with the secret too could still guess a weak password.
 Signing in returns the first and starting a recovery the second. Recovery locks the
 same key again with the new credentials, and replacing the kit changes only its copy.
-`apps/web/account.ts` does this for the web app. Losing the password and either
+`apps/web/src/features/keys/account.ts` does this for the web app. Losing the password and either
 the kit or its answer means losing the key. File encryption will use this key and isn't built yet.
 
 `AUTH_SECRET` is 64 lowercase hex characters, for example from `openssl rand -hex 32`.

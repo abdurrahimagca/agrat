@@ -1,0 +1,9 @@
+.primary {
+  margin: auto;
+  padding: 0 var(--s-5);
+  min-height: var(--control-h-large);
+  background: var(--brand);
+  color: var(--on-brand);
+  font-weight: 500;
+}
+.primary:enabled:hover { background: var(--brand); filter: brightness(1.08) }

@@ -47,6 +47,14 @@ pub(crate) async fn end_session(
     Ok(StatusCode::NO_CONTENT)
 }
 
+/// For when the account is gone, so this browser isn't remembered either.
+pub(crate) fn expired_cookies() -> HeaderMap {
+    let mut headers = HeaderMap::new();
+    headers.append(SET_COOKIE, cookie::expire(cookie::SESSION));
+    headers.append(SET_COOKIE, cookie::expire(cookie::DEVICE));
+    headers
+}
+
 pub(crate) fn signed_in(signed: super::SignIn, client: Client) -> (HeaderMap, Json<SignedIn>) {
     let super::SignIn {
         username,

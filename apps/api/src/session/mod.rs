@@ -4,7 +4,7 @@ mod extractor;
 mod repository;
 
 pub(crate) use api::{
-    current_session, device_token, end_session, list_sessions, logout, signed_in,
+    current_session, device_token, end_session, expired_cookies, list_sessions, logout, signed_in,
 };
 
 use crate::{

@@ -1,0 +1,2 @@
+.icon { flex: none; width: var(--icon); height: var(--icon) }
+.icon.small { width: var(--icon-small); height: var(--icon-small) }

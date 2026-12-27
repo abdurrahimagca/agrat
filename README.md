@@ -103,7 +103,7 @@ such as replay prevention and lockouts stay in the API. Run
 ### Changing queries
 
 Keep each application query in a single SQL file. Each module owns its queries in
-`apps/api/src/<module>/sql/`. Its private `repository.rs` uses SQLx's
+`apps/api/src/<module>/repository/sql/`. Its private `repository/mod.rs` uses SQLx's
 checked `query_file!`, `query_file_as!` and `query_file_scalar!` macros.
 
 Run `bun api:prepare` on a fresh checkout and after query or migration changes.

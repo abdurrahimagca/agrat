@@ -5,12 +5,15 @@ use sqlx::PgPool;
 use uuid::Uuid;
 
 pub async fn find(db: &PgPool, token: &str) -> sqlx::Result<Option<Session>> {
-    let session: Option<Session> =
-        sqlx::query_file_as!(Session, "src/session/sql/find.sql", crypto::hash(token))
-            .fetch_optional(db)
-            .await?;
+    let session: Option<Session> = sqlx::query_file_as!(
+        Session,
+        "src/session/repository/sql/find.sql",
+        crypto::hash(token)
+    )
+    .fetch_optional(db)
+    .await?;
     if let Some(session) = &session {
-        sqlx::query_file!("src/session/sql/touch.sql", session.id)
+        sqlx::query_file!("src/session/repository/sql/touch.sql", session.id)
             .execute(db)
             .await?;
     }
@@ -19,12 +22,12 @@ pub async fn find(db: &PgPool, token: &str) -> sqlx::Result<Option<Session>> {
 
 /// Returns the session ID and its token.
 pub async fn create(tx: &mut Tx, user_id: Uuid, device_id: Uuid) -> sqlx::Result<(Uuid, String)> {
-    sqlx::query_file!("src/session/sql/delete_expired.sql", user_id)
+    sqlx::query_file!("src/session/repository/sql/delete_expired.sql", user_id)
         .execute(&mut **tx)
         .await?;
     let (id, token) = (Uuid::new_v4(), crypto::new_token());
     sqlx::query_file!(
-        "src/session/sql/create.sql",
+        "src/session/repository/sql/create.sql",
         id,
         crypto::hash(&token),
         user_id,
@@ -38,7 +41,7 @@ pub async fn create(tx: &mut Tx, user_id: Uuid, device_id: Uuid) -> sqlx::Result
 pub async fn list(db: &PgPool, current: &Session) -> sqlx::Result<Vec<SessionInfo>> {
     sqlx::query_file_as!(
         SessionInfo,
-        "src/session/sql/list.sql",
+        "src/session/repository/sql/list.sql",
         current.user_id,
         current.id
     )
@@ -47,7 +50,7 @@ pub async fn list(db: &PgPool, current: &Session) -> sqlx::Result<Vec<SessionInf
 }
 
 pub async fn end(db: &PgPool, id: Uuid) -> sqlx::Result<()> {
-    sqlx::query_file!("src/session/sql/end.sql", id)
+    sqlx::query_file!("src/session/repository/sql/end.sql", id)
         .execute(db)
         .await?;
     Ok(())

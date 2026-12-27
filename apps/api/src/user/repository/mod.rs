@@ -26,14 +26,14 @@ pub struct Credentials {
 }
 
 pub async fn username_taken(tx: &mut Tx, username: &str) -> sqlx::Result<bool> {
-    sqlx::query_file_scalar!("src/user/sql/username_taken.sql", username)
+    sqlx::query_file_scalar!("src/user/repository/sql/username_taken.sql", username)
         .fetch_one(&mut **tx)
         .await
 }
 
 /// The row lock makes parallel tries count one by one.
 pub async fn lock(tx: &mut Tx, username: &str) -> sqlx::Result<Option<User>> {
-    sqlx::query_file_as!(User, "src/user/sql/lock.sql", username)
+    sqlx::query_file_as!(User, "src/user/repository/sql/lock.sql", username)
         .fetch_optional(&mut **tx)
         .await
 }
@@ -46,7 +46,7 @@ pub async fn create(
     credentials: &Credentials,
 ) -> sqlx::Result<bool> {
     let inserted = sqlx::query_file!(
-        "src/user/sql/create.sql",
+        "src/user/repository/sql/create.sql",
         id,
         username,
         &credentials.password_verifier,
@@ -67,7 +67,7 @@ pub async fn replace_credentials(
     credentials: &Credentials,
 ) -> sqlx::Result<bool> {
     let updated = sqlx::query_file!(
-        "src/user/sql/replace_credentials.sql",
+        "src/user/repository/sql/replace_credentials.sql",
         id,
         &credentials.password_verifier,
         &credentials.recovery_verifier,
@@ -88,7 +88,7 @@ pub async fn replace_kit(
     recovery_verifier: &[u8],
 ) -> sqlx::Result<bool> {
     let updated = sqlx::query_file!(
-        "src/user/sql/replace_kit.sql",
+        "src/user/repository/sql/replace_kit.sql",
         id,
         kit_verifier,
         recovery_verifier
@@ -99,14 +99,14 @@ pub async fn replace_kit(
 }
 
 pub async fn record_code(tx: &mut Tx, id: Uuid, totp_step: i64) -> sqlx::Result<()> {
-    sqlx::query_file!("src/user/sql/record_code.sql", id, totp_step)
+    sqlx::query_file!("src/user/repository/sql/record_code.sql", id, totp_step)
         .execute(&mut **tx)
         .await?;
     Ok(())
 }
 
 pub async fn clear_failed_logins(tx: &mut Tx, id: Uuid) -> sqlx::Result<()> {
-    sqlx::query_file!("src/user/sql/clear_failed_logins.sql", id)
+    sqlx::query_file!("src/user/repository/sql/clear_failed_logins.sql", id)
         .execute(&mut **tx)
         .await?;
     Ok(())
@@ -117,14 +117,18 @@ pub async fn record_failed_login(
     id: Uuid,
     lock_minutes: Option<i32>,
 ) -> sqlx::Result<()> {
-    sqlx::query_file!("src/user/sql/record_failed_login.sql", id, lock_minutes)
-        .execute(&mut **tx)
-        .await?;
+    sqlx::query_file!(
+        "src/user/repository/sql/record_failed_login.sql",
+        id,
+        lock_minutes
+    )
+    .execute(&mut **tx)
+    .await?;
     Ok(())
 }
 
 pub async fn record_recovery(tx: &mut Tx, id: Uuid) -> sqlx::Result<()> {
-    sqlx::query_file!("src/user/sql/record_recovery.sql", id)
+    sqlx::query_file!("src/user/repository/sql/record_recovery.sql", id)
         .execute(&mut **tx)
         .await?;
     Ok(())
@@ -135,8 +139,12 @@ pub async fn record_failed_recovery(
     id: Uuid,
     lock_minutes: Option<i32>,
 ) -> sqlx::Result<()> {
-    sqlx::query_file!("src/user/sql/record_failed_recovery.sql", id, lock_minutes)
-        .execute(&mut **tx)
-        .await?;
+    sqlx::query_file!(
+        "src/user/repository/sql/record_failed_recovery.sql",
+        id,
+        lock_minutes
+    )
+    .execute(&mut **tx)
+    .await?;
     Ok(())
 }

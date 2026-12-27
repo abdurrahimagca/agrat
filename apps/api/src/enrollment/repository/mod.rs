@@ -24,14 +24,14 @@ pub async fn replace(tx: &mut Tx, token: &str, enrollment: &PendingEnrollment) -
         Owner::User(id) => (None, Some(id)),
     };
     sqlx::query_file!(
-        "src/enrollment/sql/delete_pending.sql",
+        "src/enrollment/repository/sql/delete_pending.sql",
         invite_hash,
         user_id
     )
     .execute(&mut **tx)
     .await?;
     sqlx::query_file!(
-        "src/enrollment/sql/create.sql",
+        "src/enrollment/repository/sql/create.sql",
         crypto::hash(token),
         invite_hash,
         user_id,
@@ -46,16 +46,19 @@ pub async fn replace(tx: &mut Tx, token: &str, enrollment: &PendingEnrollment) -
 /// Removes the enrollment, so it works once. Rolling back keeps it.
 pub async fn take(tx: &mut Tx, token: &str) -> sqlx::Result<Option<PendingEnrollment>> {
     let token_hash = crypto::hash(token);
-    sqlx::query_file!("src/enrollment/sql/lock_user.sql", &token_hash)
+    sqlx::query_file!("src/enrollment/repository/sql/lock_user.sql", &token_hash)
         .fetch_optional(&mut **tx)
         .await?;
-    sqlx::query_file!("src/enrollment/sql/lock_invite.sql", &token_hash)
+    sqlx::query_file!("src/enrollment/repository/sql/lock_invite.sql", &token_hash)
         .fetch_optional(&mut **tx)
         .await?;
-    let row: Option<EnrollmentRow> =
-        sqlx::query_file_as!(EnrollmentRow, "src/enrollment/sql/take.sql", &token_hash)
-            .fetch_optional(&mut **tx)
-            .await?;
+    let row: Option<EnrollmentRow> = sqlx::query_file_as!(
+        EnrollmentRow,
+        "src/enrollment/repository/sql/take.sql",
+        &token_hash
+    )
+    .fetch_optional(&mut **tx)
+    .await?;
     Ok(row.and_then(EnrollmentRow::into_pending))
 }
 
@@ -82,7 +85,7 @@ impl EnrollmentRow {
 }
 
 pub async fn cancel_recovery(tx: &mut Tx, user_id: Uuid) -> sqlx::Result<()> {
-    sqlx::query_file!("src/enrollment/sql/cancel_recovery.sql", user_id)
+    sqlx::query_file!("src/enrollment/repository/sql/cancel_recovery.sql", user_id)
         .execute(&mut **tx)
         .await?;
     Ok(())

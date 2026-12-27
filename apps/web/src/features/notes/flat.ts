@@ -1,5 +1,6 @@
-import type { LoroText } from "loro-crdt/base64";
+import type { Frontiers, LoroDoc, LoroText } from "loro-crdt/base64";
 import type { Node } from "prosemirror-model";
+import type { Transaction } from "prosemirror-state";
 import { lineLabels, marks } from "@/features/files/document";
 import { line, mark, plain, schema } from "./schema";
 
@@ -60,37 +61,76 @@ export function fromLoro(text: LoroText): Node {
   return schema.node("doc", null, lines);
 }
 
-const isLow = (unit?: Unit) => !!unit && /[\uDC00-\uDFFF]/.test(unit[0]);
+const isLow = (text: string, at: number) => /[\uDC00-\uDFFF]/.test(text.charAt(at));
 
-/** Writes only what an edit changed, so it merges with edits to other parts. */
-export function toLoro(text: LoroText, note: Node) {
-  const now = stored(text);
-  const next = unitsOf(note);
-  // An untouched new note.
-  if (!now.length && next.length === 1 && !Object.keys(next[0][1]).length)
-    return;
-  const shorter = Math.min(now.length, next.length);
-  let start = 0;
-  while (start < shorter && now[start][0] === next[start][0]) start++;
-  let same = 0;
-  while (
-    same < shorter - start &&
-    now.at(-1 - same)![0] === next.at(-1 - same)![0]
-  )
-    same++;
+/** Writes one replacement, without the characters that stay. Returns the text it makes. */
+function replace(text: LoroText, now: string, from: number, to: number, by: string) {
+  const next = now.slice(0, from) + by + now.slice(to);
+  let end = from + by.length;
+  while (from < Math.min(to, end) && now[from] === next[from]) from++;
+  while (to > from && end > from && now[to - 1] === next[end - 1]) {
+    to--;
+    end--;
+  }
   // Never cut an emoji in half.
-  if (start && (isLow(now[start]) || isLow(next[start]))) start--;
-  if (same && isLow(now[now.length - same])) same--;
-  if (now.length - same > start) text.delete(start, now.length - same - start);
-  if (next.length - same > start)
-    text.insert(
-      start,
-      next
-        .slice(start, next.length - same)
-        .map(([character]) => character)
-        .join(""),
-    );
+  if (from && (isLow(now, from) || isLow(next, from))) from--;
+  if (isLow(now, to)) {
+    to++;
+    end++;
+  }
+  if (to > from) text.delete(from, to - from);
+  if (end > from) text.insert(from, next.slice(from, end));
+  return next;
+}
 
+/** How many characters of the stored text come before a position. */
+export function toOffset(note: Node, position: number) {
+  // Each line takes one place more in the editor: its start.
+  const place = note.resolve(position);
+  return position - place.index(0) - place.depth;
+}
+
+export function toPosition(note: Node, offset: number) {
+  let position = 0;
+  for (const row of note.children) {
+    if (offset <= row.content.size) return position + 1 + offset;
+    offset -= row.content.size + 1;
+    position += row.nodeSize;
+  }
+  return Math.max(1, position - 1);
+}
+
+const textOf = (note: Node) =>
+  note.children.map((row) => row.textContent + "\n").join("");
+
+/**
+ * Writes an edit where it happened, so it merges with edits to other parts. Comparing the
+ * text before and after couldn't tell which of two equal lines is gone.
+ */
+export function toLoro(text: LoroText, { docs, doc: note, steps }: Transaction) {
+  let now = text.toString();
+  // A new note, or one from before lines ended like this.
+  if (!now.endsWith("\n")) {
+    text.insert(now.length, "\n");
+    now += "\n";
+  }
+  steps.forEach((step, index) => {
+    const before = docs[index];
+    const after = docs[index + 1] ?? note;
+    const written = textOf(after);
+    const changes: [from: number, to: number, by: string][] = [];
+    step.getMap().forEach((from, to, start, end) =>
+      changes.push([
+        toOffset(before, from),
+        toOffset(before, to),
+        written.slice(toOffset(after, start), toOffset(after, end)),
+      ]),
+    );
+    // From the end, so the places of the others stay right.
+    for (const change of changes.reverse()) now = replace(text, now, ...change);
+  });
+
+  const next = unitsOf(note);
   const got = stored(text);
   for (const name of [...marks, ...lineLabels]) {
     const want = (index: number) => next[index][1][name] ?? null;
@@ -108,4 +148,22 @@ export function toLoro(text: LoroText, note: Node) {
       from = end;
     }
   }
+}
+
+/** Where the characters of a text went since then. With `after`, those behind an insertion move. */
+export function movesSince(text: LoroText, doc: LoroDoc, then: Frontiers, after: boolean) {
+  const [change] = doc.diff(then, doc.frontiers(), false).filter(([id]) => id === text.id);
+  const delta = change?.[1].type === "text" ? change[1].diff : [];
+  return (offset: number) => {
+    let at = 0;
+    for (const { retain, insert, delete: gone } of delta) {
+      if (at > offset || (at === offset && !(insert && after))) break;
+      if (retain) at += retain;
+      else if (insert) {
+        at += insert.length;
+        offset += insert.length;
+      } else if (gone) offset = Math.max(at, offset - gone);
+    }
+    return offset;
+  };
 }

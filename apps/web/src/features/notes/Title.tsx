@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 type Props = {
@@ -13,22 +13,29 @@ export function Title({ name, rename, leave }: Props) {
   const { t } = useTranslation('notes')
   // Only while it's being edited, so a rename from elsewhere shows up.
   const [draft, setDraft] = useState<string>()
-  const pending = useRef(() => {})
+  const unsaved = useRef<{ timer: number, save: () => void }>(undefined)
 
-  pending.current = () => {
-    const typed = draft?.trim()
-    if (typed && typed !== name) void rename(typed).catch(() => {})
+  function save() {
+    clearTimeout(unsaved.current?.timer)
+    unsaved.current?.save()
+    unsaved.current = undefined
   }
-  useEffect(() => {
-    const timer = setTimeout(() => pending.current(), 600)
-    return () => clearTimeout(timer)
-  }, [draft])
-  useEffect(() => () => pending.current(), [])
+  function edit(text: string) {
+    setDraft(text)
+    clearTimeout(unsaved.current?.timer)
+    const typed = text.trim()
+    unsaved.current = typed ? {
+      timer: window.setTimeout(save, 600),
+      save: () => void rename(typed).catch(() => {}),
+    } : undefined
+  }
+  // Also when the note closes while it's being typed.
+  const [saveOnClose] = useState(() => () => save)
 
-  return <h1 aria-label={name}>
+  return <h1 ref={saveOnClose} aria-label={name}>
     <textarea rows={1} maxLength={120} aria-label={t('noteName')} value={draft ?? name} spellCheck={false}
-      onChange={event => setDraft(event.target.value.replace(/\n/g, ' '))}
-      onBlur={() => { pending.current(); setDraft(undefined) }}
+      onChange={event => edit(event.target.value.replace(/\n/g, ' '))}
+      onBlur={() => { save(); setDraft(undefined) }}
       onKeyDown={event => {
         if (event.key !== 'Enter' || event.nativeEvent.isComposing) return
         event.preventDefault()

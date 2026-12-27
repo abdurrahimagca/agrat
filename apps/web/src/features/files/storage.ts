@@ -234,15 +234,13 @@ export async function openNote(account: OpenAccount, id: string) {
   try {
     const { documentFrom, mergeSnapshots, snapshot } =
       await import("./document");
-    const doc = documentFrom(
-      file.open(FileRecord.Content, 0, row.body),
-      !!row.loro,
-    );
+    const stored = file.open(FileRecord.Content, 0, row.body);
+    const doc = documentFrom(stored, !!row.loro);
     const entry: NewEntry = JSON.parse(
       decode.decode(file.open(FileRecord.Metadata, 0, row.metadata)),
     );
     const bodyText = doc.getText("body");
-    const text = bodyText.toString();
+    const text = row.loro ? bodyText.toString() : decode.decode(stored);
     // Plain text never changes before its first edit, so every device can use the ID.
     const loro = row.loro ?? id;
     const isUntouched = (current: Row) =>

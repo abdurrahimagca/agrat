@@ -117,6 +117,44 @@ export async function unlockWithKit(
   return unlock(locked, wrappingKey, kit.username, "recovery", true);
 }
 
+// The settings ask for the password again. If it's wrong, the copy doesn't open.
+async function unlockAgain(
+  username: string,
+  wrappingKey: CryptoKey,
+  locked: string,
+) {
+  try {
+    return await unlock(locked, wrappingKey, username, "password", true);
+  } catch {
+    throw new Error("Wrong password");
+  }
+}
+
+// Changing the password while signed in. The kit's copy stays as it is.
+export async function lockWithNewPassword(
+  username: string,
+  password: string,
+  newPassword: string,
+  locked: string,
+) {
+  checkNewPassword(newPassword);
+  const [before, after] = await Promise.all([
+    derivePassword(username, password),
+    derivePassword(username, newPassword),
+  ]);
+  const accountKey = await unlockAgain(username, before.wrappingKey, locked);
+  return {
+    password_key: before.passwordKey,
+    new_password_key: after.passwordKey,
+    locked_account_key: await lock(
+      accountKey,
+      after.wrappingKey,
+      username,
+      "password",
+    ),
+  };
+}
+
 // Replacing the kit while signed in. Asks for the password again, and opens the copy
 // kept from signing in.
 export async function replaceKit(
@@ -130,13 +168,7 @@ export async function replaceKit(
     derivePassword(name, password),
     deriveRecovery(kit, answer),
   ]);
-  const accountKey = await unlock(
-    locked,
-    byPassword.wrappingKey,
-    name,
-    "password",
-    true,
-  );
+  const accountKey = await unlockAgain(name, byPassword.wrappingKey, locked);
   return {
     password_key: byPassword.passwordKey,
     recovery: byKit.recovery,

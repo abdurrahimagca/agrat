@@ -1,6 +1,7 @@
 mod error;
 
 use crate::{
+    account::{change_password, delete_account},
     enrollment::finish_enrollment,
     recovery::{rotate_recovery, start_recovery},
     session::{current_session, end_session, list_sessions, logout},
@@ -20,6 +21,8 @@ pub(crate) fn router() -> Router<AppState> {
         .route("/auth/signup", post(start_signup))
         .route("/auth/enrollment", post(finish_enrollment))
         .route("/auth/login", post(login))
+        .route("/auth/account/delete", post(delete_account))
+        .route("/auth/password", post(change_password))
         .route("/auth/logout", post(logout))
         .route("/auth/recovery", post(start_recovery))
         .route("/auth/recovery/rotate", post(rotate_recovery))

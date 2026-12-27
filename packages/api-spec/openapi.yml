@@ -7,6 +7,44 @@ info:
     identifier: MIT
   version: 0.1.0
 paths:
+  /auth/account/delete:
+    post:
+      summary: Delete the account and everything stored with it
+      operationId: delete_account
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DeleteAccountRequest"
+        required: true
+      responses:
+        "204":
+          description: Account deleted
+          headers:
+            Set-Cookie:
+              schema:
+                type: string
+              description: Expire the session and device cookies
+        "401":
+          description: Sign in and provide a password and unused code
+        "415":
+          description: Expected application/json
+        "422":
+          description: Invalid request fields or key encoding
+        "429":
+          description: Wait for Retry-After
+          headers:
+            Retry-After:
+              schema:
+                type: integer
+              description: Seconds before the next attempt
+        "500":
+          description: Internal error
+      tags:
+        - auth
+      security:
+        - bearer: []
+        - session: []
   /auth/enrollment:
     post:
       summary: Finish a signup or recovery and sign in
@@ -107,6 +145,40 @@ paths:
               description: Expire the session cookie
         "401":
           description: Not signed in
+        "500":
+          description: Internal error
+      tags:
+        - auth
+      security:
+        - bearer: []
+        - session: []
+  /auth/password:
+    post:
+      summary: Change the password
+      description: Signs out and forgets every other device. The recovery kit stays valid.
+      operationId: change_password
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ChangePasswordRequest"
+        required: true
+      responses:
+        "204":
+          description: Password changed
+        "401":
+          description: Sign in and provide a password and unused code
+        "415":
+          description: Expected application/json
+        "422":
+          description: Invalid request fields or key encoding
+        "429":
+          description: Wait for Retry-After
+          headers:
+            Retry-After:
+              schema:
+                type: integer
+              description: Seconds before the next attempt
         "500":
           description: Internal error
       tags:
@@ -306,6 +378,24 @@ paths:
         - health
 components:
   schemas:
+    ChangePasswordRequest:
+      type: object
+      required:
+        - password_key
+        - totp_code
+        - new_password_key
+        - locked_account_key
+      properties:
+        locked_account_key:
+          $ref: "#/components/schemas/LockedKey"
+          description: Locked with the new password.
+        new_password_key:
+          $ref: "#/components/schemas/LoginKey"
+        password_key:
+          $ref: "#/components/schemas/LoginKey"
+          description: From the current password.
+        totp_code:
+          type: string
     Client:
       type: string
       enum:
@@ -321,6 +411,16 @@ components:
           type: string
           format: uuid
         username:
+          type: string
+    DeleteAccountRequest:
+      type: object
+      required:
+        - password_key
+        - totp_code
+      properties:
+        password_key:
+          $ref: "#/components/schemas/LoginKey"
+        totp_code:
           type: string
     Enrollment:
       type: object

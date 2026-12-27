@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import {
   createAccountKey,
+  lockWithNewPassword,
   newCredentials,
   replaceKit,
   unlockWithKit,
@@ -133,4 +134,38 @@ test("replacing the kit keeps the account key", async () => {
   await expect(
     unlockWithKit(kit, old.wrappingKey, sent.locked_account_key),
   ).rejects.toThrow();
+}, 30000);
+
+test("changing the password locks the same key again", async () => {
+  const accountKey = await createAccountKey();
+  const { locked_keys } = await newCredentials(
+    password,
+    kit,
+    answer,
+    accountKey,
+  );
+  const next = "a much newer password";
+  const change = (current: string, to = next) =>
+    lockWithNewPassword("owl", current, to, locked_keys.password);
+  await expect(change("not the password")).rejects.toThrow("Wrong password");
+  await expect(change(password, "short")).rejects.toThrow("12 characters");
+
+  const sent = await change(password);
+  const [before, after] = await Promise.all([
+    derivePassword("owl", password),
+    derivePassword("owl", next),
+  ]);
+  expect(sent.password_key).toBe(before.passwordKey);
+  expect(sent.new_password_key).toBe(after.passwordKey);
+  // Replacing the kit gives a readable copy of the key behind the new password.
+  const newKit = createRecoveryKit("owl", "Which words?");
+  const { locked_account_key } = await replaceKit(
+    next,
+    sent.locked_account_key,
+    newKit,
+    answer,
+  );
+  const { wrappingKey } = await deriveRecovery(newKit, answer);
+  const opened = await unlockWithKit(newKit, wrappingKey, locked_account_key);
+  expect(await raw(opened)).toEqual(await raw(accountKey));
 }, 30000);

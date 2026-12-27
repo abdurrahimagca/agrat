@@ -18,16 +18,26 @@ bun install --frozen-lockfile
 bun run dev
 ```
 
-Vite serves the preview on port 5173 and proxies health checks to the Rust API on port 3000.
-The sample library works without the API. New notes and folders disappear on refresh.
+Vite serves the app on port 5173 and passes API requests to the Rust API on port 3000,
+which has to be running to sign in. Set `API_URL` if it's elsewhere. Create an account
+with a code from `bun api:invite`.
+The files are samples. New notes and folders disappear on refresh.
 Draw previews the canvas layout. Editing, drawing strokes and uploads are still pending.
+
+Pages are listed in `apps/web/router.tsx`, using TanStack Router. Signup and recovery keep
+their steps inside one page, because what they hold is secret and must stay out of the URL.
+TanStack Query holds what the server says, including who is signed in. The
+locked account key stays in the browser's `localStorage`, see `apps/web/session.ts`.
+Axum serves `index.html` for every path that isn't a file or part of the API.
 
 To serve the built app and API on one origin, run `bun run build` then `bun api:dev`.
 Open http://127.0.0.1:3000. Axum reads `apps/web/dist` relative to the working directory.
 Rebuild after changing the frontend.
 
 With that server running, install Chromium once with `cd apps/web && bunx playwright install chromium`
-and run `bun run smoke` from that directory. Set `WEB_URL` for a different origin.
+and run `bun run smoke` from that directory. Set `WEB_URL` for a different origin
+and `SCREENSHOTS` to a folder to save a picture of each account screen. It creates accounts
+in the local database and waits for a new authenticator code, so it takes about a minute.
 
 ## Rust API
 
@@ -84,8 +94,8 @@ and takes a `Session` extractor. The contract tests check anonymous access.
 
 ### Rust modules
 
-The API runs as one process. Workflows such as `signup/`, `signin/` and
-`recovery/` sit beside `user/`, `device/`, `attempts/`, `invite/`, `enrollment/`, `session/`
+The API runs as one process. Workflows such as `signup/`, `signin/`,
+`recovery/` and `account/` sit beside `user/`, `device/`, `attempts/`, `invite/`, `enrollment/`, `session/`
 and `auth/` in `apps/api/src`. Each module exposes its operations through
 `mod.rs` and keeps its repository private.
 The initiating workflow passes a transaction to the operations it calls.
@@ -130,6 +140,8 @@ usernames exist. Login counts start over a day after the last wrong try.
 Use `apps/web/password.ts` to derive the password credential. Every client must use the
 same Argon2id settings and salt, because the server can't tell if one skips them.
 Changing them changes everyone's credentials.
+`apps/web/passphrase.ts` refuses passwords and answers that are easy to guess and suggests
+passphrases. It works on the device and loads its word lists only when needed.
 
 A device that signed in before has its own login cooldown, so strangers who lock the
 account can't lock out its owner. Browsers prove this with a cookie. Native apps keep
@@ -150,6 +162,10 @@ so knowing a username isn't enough to block recovery.
 To replace a kit, sign in and call `POST /auth/recovery/rotate` with the password
 credential, a fresh TOTP code and new recovery credentials. This cancels pending
 recovery.
+
+`POST /auth/password` changes the password and forgets every other device. The kit stays
+valid. `POST /auth/account/delete` deletes the account, and its username becomes free.
+Both need a session, the password credential and a fresh TOTP code.
 
 Each account has a random account key, made on the device at signup. The server stores
 two copies it can't open, one locked with the password and one with the kit and answer.

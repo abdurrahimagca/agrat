@@ -133,3 +133,28 @@ pub async fn record_failed_recovery(
     .await?;
     Ok(())
 }
+
+pub async fn replace_password(
+    tx: &mut Tx,
+    id: Uuid,
+    password_verifier: &[u8],
+    password_locked_key: &[u8],
+) -> sqlx::Result<()> {
+    sqlx::query_file!(
+        "src/user/repository/sql/replace_password.sql",
+        id,
+        password_verifier,
+        password_locked_key
+    )
+    .execute(&mut **tx)
+    .await?;
+    Ok(())
+}
+
+/// Devices, sessions and a pending recovery go with it.
+pub async fn delete(tx: &mut Tx, id: Uuid) -> sqlx::Result<()> {
+    sqlx::query_file!("src/user/repository/sql/delete.sql", id)
+        .execute(&mut **tx)
+        .await?;
+    Ok(())
+}

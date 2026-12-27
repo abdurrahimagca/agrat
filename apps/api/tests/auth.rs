@@ -881,3 +881,85 @@ async fn browsers_stay_known_after_signing_out(db: PgPool) {
     let reply = send(&db, Method::POST, "/auth/login", &headers, Some(body)).await;
     assert_eq!(reply.status, StatusCode::OK);
 }
+
+#[sqlx::test]
+#[ignore = "requires DATABASE_URL with permission to create test databases"]
+async fn changing_the_password_signs_out_other_devices(db: PgPool) {
+    let (account, other_token) = sign_up(&db).await;
+    let (device, token) = known_device(&db, &account).await;
+    let bearer = format!("Bearer {token}");
+    let headers = [("authorization", bearer.as_str())];
+    forget_used_codes(&db).await;
+    let otp = code(&account);
+    let body = |password, otp: &str| {
+        json!({
+            "password_key": key(password),
+            "totp_code": otp,
+            "new_password_key": key('d'),
+            "locked_account_key": locked('d'),
+        })
+    };
+    let change = |body| send(&db, Method::POST, "/auth/password", &headers, Some(body));
+    for wrong in [body('c', &otp), body(PASSWORD, "")] {
+        assert_eq!(change(wrong).await.status, StatusCode::UNAUTHORIZED);
+    }
+    let session = "/auth/session";
+    assert_eq!(get_status(&db, session, &other_token).await, StatusCode::OK);
+
+    let reply = change(body(PASSWORD, &otp)).await;
+    assert_eq!(reply.status, StatusCode::NO_CONTENT);
+    assert_eq!(get_status(&db, session, &token).await, StatusCode::OK);
+    assert_eq!(
+        get_status(&db, session, &other_token).await,
+        StatusCode::UNAUTHORIZED
+    );
+
+    let old = login_from(&db, &account, PASSWORD, &device).await;
+    assert_eq!(old.status, StatusCode::UNAUTHORIZED);
+    let new = login_from(&db, &account, 'd', &device).await;
+    assert_eq!(new.body["locked_account_key"], locked('d'));
+
+    // The kit still works.
+    let kit = json!({"username": account["username"], "recovery": kit(RECOVERY)});
+    let recovery = post(&db, "/auth/recovery", kit).await;
+    assert_eq!(recovery.body["locked_account_key"], locked(RECOVERY));
+}
+
+#[sqlx::test]
+#[ignore = "requires DATABASE_URL with permission to create test databases"]
+async fn deleting_an_account_leaves_nothing_behind(db: PgPool) {
+    let (account, token) = sign_up(&db).await;
+    let recovery = json!({"username": account["username"], "recovery": kit(RECOVERY)});
+    let pending = post(&db, "/auth/recovery", recovery).await;
+    assert_eq!(pending.status, StatusCode::OK);
+    let bearer = format!("Bearer {token}");
+    let headers = [("authorization", bearer.as_str())];
+    forget_used_codes(&db).await;
+    let otp = code(&account);
+    let delete = |password, otp: &str| {
+        let body = json!({"password_key": key(password), "totp_code": otp});
+        send(
+            &db,
+            Method::POST,
+            "/auth/account/delete",
+            &headers,
+            Some(body),
+        )
+    };
+    let users = || sqlx::query_scalar::<_, i64>("SELECT count(*) FROM agrat.users").fetch_one(&db);
+    assert_eq!(delete('c', &otp).await.status, StatusCode::UNAUTHORIZED);
+    assert_eq!(users().await.unwrap(), 1);
+
+    let reply = delete(PASSWORD, &otp).await;
+    assert_eq!(reply.status, StatusCode::NO_CONTENT);
+    assert_eq!(reply.headers.get_all("set-cookie").iter().count(), 2);
+    let left: i64 = sqlx::query_scalar(
+        "SELECT (SELECT count(*) FROM agrat.users) + (SELECT count(*) FROM agrat.devices)
+              + (SELECT count(*) FROM agrat.sessions) + (SELECT count(*) FROM agrat.enrollments)
+              + (SELECT count(*) FROM agrat.login_attempts)",
+    )
+    .fetch_one(&db)
+    .await
+    .unwrap();
+    assert_eq!(left, 0);
+}

@@ -90,3 +90,11 @@ pub async fn forget_all(tx: &mut Tx, user_id: Uuid) -> sqlx::Result<()> {
         .await?;
     Ok(())
 }
+
+/// Forgets every device but one, which also ends their sessions.
+pub async fn forget_others(tx: &mut Tx, user_id: Uuid, kept: Uuid) -> sqlx::Result<()> {
+    sqlx::query_file!("src/device/repository/sql/forget_others.sql", user_id, kept)
+        .execute(&mut **tx)
+        .await?;
+    Ok(())
+}

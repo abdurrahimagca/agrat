@@ -64,3 +64,32 @@ export async function deriveRecovery(kit: RecoveryKit, answer: string) {
     key.fill(0);
   }
 }
+
+export const kitFileName = (kit: RecoveryKit) =>
+  `agrat-recovery-kit-${kit.username}.json`;
+
+// Groups of four are easier to copy from paper.
+export const groupKey = (key: string) => key.match(/.{1,4}/g)!.join(" ");
+
+// Takes the key as typed from paper, with any spacing or capitals. The question only
+// reminds the person, so it isn't needed here.
+export function typedKit(username: string, key: string): RecoveryKit {
+  const digits = key.replace(/[\s-]/g, "").toLowerCase();
+  if (!/^[0-9a-f]{64}$/.test(digits)) throw new Error("Check the recovery key");
+  return {
+    version: 1,
+    username: canonicalUsername(username),
+    question: "",
+    key: digits,
+  };
+}
+
+export function readKitFile(text: string): RecoveryKit {
+  try {
+    const { version, username, question, key } = JSON.parse(text);
+    if (version !== 1 || typeof question !== "string") throw new Error();
+    return { ...typedKit(username, key), question };
+  } catch {
+    throw new Error("Not a recovery kit");
+  }
+}

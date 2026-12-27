@@ -1,19 +1,27 @@
 import { useEffect, useRef, useState } from 'react'
-import { ChevronDown, FolderPlus, PanelLeftClose, PanelLeftOpen, Plus, SquarePen, Upload } from 'lucide-react'
+import { Link, Outlet, useLocation, useNavigate, useParams } from '@tanstack/react-router'
+import { useMutation } from '@tanstack/react-query'
+import { ChevronDown, FolderPlus, LogOut, PanelLeftClose, PanelLeftOpen, Plus, Settings, SquarePen, Upload } from 'lucide-react'
 import { type Entry, library } from './library'
 import { FileView } from './FileView'
+import { signOut, useSession } from './session'
 
 const compact = window.matchMedia('(max-width: 899px)')
 
-function Home({ onClick, small = false }: { onClick: () => void, small?: boolean }) {
-  return <button className="home" aria-label="agrat, home" onClick={onClick}>
+function Home({ onClick, small = false }: { onClick?: () => void, small?: boolean }) {
+  return <Link to="/" className="home" aria-label="agrat, home" onClick={onClick}>
     <img src="/favicon.svg" alt="" />{!small && 'agrat'}
-  </button>
+  </Link>
 }
 
 export function App() {
+  const { data: session, signedOut } = useSession()
+  const leaving = useMutation({ mutationFn: () => signOut().then(signedOut) })
+  const settings = useLocation().pathname === '/settings'
+  const navigate = useNavigate()
+  const { id } = useParams({ strict: false })
   const [entries, setEntries] = useState(library)
-  const [file, setFile] = useState<Entry>()
+  const file = entries.find(entry => entry.id === id && entry.kind !== 'folder')
   const [collapsed, setCollapsed] = useState(false)
   const [mobile, setMobile] = useState(compact.matches)
   const [closed, setClosed] = useState<string[]>([])
@@ -32,9 +40,11 @@ export function App() {
     return () => compact.removeEventListener('change', resize)
   }, [])
 
+  const closeDrawer = () => drawer.current?.close()
+
   function open(entry?: Entry) {
-    drawer.current?.close()
-    setFile(entry)
+    closeDrawer()
+    void navigate(entry ? { to: '/files/$id', params: { id: entry.id } } : { to: '/' })
   }
 
   function showNew() {
@@ -60,8 +70,7 @@ export function App() {
       const { id, name } = item
       const folded = closed.includes(id)
       if (item.kind !== 'folder') return (
-        <button key={id} title={name} aria-current={file?.id === id ? 'page' : undefined}
-          onClick={() => open(item)}><span>{name}</span></button>
+        <Link key={id} to="/files/$id" params={{ id }} title={name} onClick={closeDrawer}><span>{name}</span></Link>
       )
       return <div key={id}>
         <button aria-expanded={!folded} onClick={() =>
@@ -75,12 +84,18 @@ export function App() {
 
   const sidebar = <aside>
     <header>
-      <Home onClick={() => open()} />
+      <Home onClick={closeDrawer} />
       <button aria-label="New" onClick={showNew}><Plus /></button>
     </header>
     <nav aria-label="Files">{tree()}</nav>
     <footer>
-      Personal
+      <button className="space" aria-label="Personal menu" popoverTarget="space">Personal<ChevronDown size={16} /></button>
+      <div popover="auto" id="space">
+        <output>{session?.username}</output>
+        <Link to="/settings" onClick={closeDrawer}><Settings />Settings</Link>
+        <button disabled={leaving.isPending} onClick={() => leaving.mutate()}><LogOut />Sign out</button>
+        {leaving.isError && <p role="alert">Couldn't sign out</p>}
+      </div>
       <button aria-label="Close sidebar" onClick={() => mobile ? drawer.current?.close() : setCollapsed(true)}>
         <PanelLeftClose />
       </button>
@@ -96,14 +111,14 @@ export function App() {
     <main>
       <header>
         {hidden && <>
-          <Home small onClick={() => open()} />
+          <Home small />
           <button aria-label="Open sidebar" onClick={() => mobile ? drawer.current?.showModal() : setCollapsed(false)}>
             <PanelLeftOpen />
           </button>
         </>}
-        <span title={file?.name}>{file?.name}</span>
+        <span title={file?.name}>{settings ? 'Settings' : file?.name}</span>
       </header>
-      {file ? <FileView key={file.id} file={file} openBook={() => open(library.find(e => e.id === 'yunus'))}
+      {settings ? <Outlet /> : file ? <FileView key={file.id} file={file} openBook={() => open(library.find(e => e.id === 'yunus'))}
         close={() => open()} /> :
         <button className="primary" onClick={showNew}>New</button>}
     </main>

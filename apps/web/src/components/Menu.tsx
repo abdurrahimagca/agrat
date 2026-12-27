@@ -3,10 +3,15 @@ import { Menu as Base } from '@base-ui/react/menu'
 import { Icon, type IconName } from './Icon'
 import './popups.css'
 
-type MenuProps = { trigger: ReactElement, title?: ReactNode, children: ReactNode }
+type MenuProps = {
+  trigger: ReactElement
+  title?: ReactNode
+  children: ReactNode
+  onOpenChange?: (open: boolean) => void
+}
 
-export function Menu({ trigger, title, children }: MenuProps) {
-  return <Base.Root>
+export function Menu({ trigger, title, children, onOpenChange }: MenuProps) {
+  return <Base.Root onOpenChange={onOpenChange}>
     <Base.Trigger render={trigger} />
     <Base.Portal>
       <Base.Positioner className="positioner" align="start" sideOffset={4} collisionPadding={8}>

@@ -18,8 +18,6 @@ export default {
   noteText: "Not metni",
   write: "Yazmaya başla…",
   loading: "Açılıyor…",
-  saved: "Bu cihaza kaydedildi",
-  saving: "Kaydediliyor…",
   loadFailed: "Yerel veriler açılamadı. Tekrar denemek için sayfayı yenile.",
   unreadable: "Bu cihazda açılamayan dosya sayısı: {{number}}",
   saveFailed: "Kaydedilemedi. Ayrılmadan önce metni kopyala.",

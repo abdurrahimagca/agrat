@@ -8,6 +8,8 @@ import filesEn from "@/features/files/locales/en";
 import filesTr from "@/features/files/locales/tr";
 import keysEn from "@/features/keys/locales/en";
 import keysTr from "@/features/keys/locales/tr";
+import notesEn from "@/features/notes/locales/en";
+import notesTr from "@/features/notes/locales/tr";
 import settingsEn from "@/features/settings/locales/en";
 import settingsTr from "@/features/settings/locales/tr";
 
@@ -20,6 +22,7 @@ const en = {
   auth: authEn,
   files: filesEn,
   keys: keysEn,
+  notes: notesEn,
   settings: settingsEn,
 };
 
@@ -29,6 +32,7 @@ const tr: Record<keyof typeof en, Record<string, string>> = {
   auth: authTr,
   files: filesTr,
   keys: keysTr,
+  notes: notesTr,
   settings: settingsTr,
 };
 

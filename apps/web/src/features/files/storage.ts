@@ -8,7 +8,6 @@ import type { OpenAccount } from "@/features/auth/device";
 import { type Entry, reachable } from "./entries";
 import type { NewEntry } from "./useLibrary";
 
-import type { LoroDoc } from "loro-crdt/base64";
 import type { SyncHead } from "@agrat/api-client";
 
 export type Row = {
@@ -110,7 +109,12 @@ export async function listFiles(account: OpenAccount) {
   return { entries: reachable(entries), unreadable };
 }
 
-export async function newRow(account: OpenAccount, entry: NewEntry, text = "") {
+/** Notes start as plain text, or as a Loro snapshot when they copy another note. */
+export async function newRow(
+  account: OpenAccount,
+  entry: NewEntry,
+  body: string | Uint8Array = "",
+) {
   const id = crypto.randomUUID();
   const created = await createFileKey(id, account);
   using file = created.file;
@@ -123,7 +127,12 @@ export async function newRow(account: OpenAccount, entry: NewEntry, text = "") {
       0,
       encode.encode(JSON.stringify(entry)),
     ),
-    body: file.seal(FileRecord.Content, 0, encode.encode(text)),
+    body: file.seal(
+      FileRecord.Content,
+      0,
+      typeof body === "string" ? encode.encode(body) : body,
+    ),
+    loro: typeof body === "string" ? undefined : id,
     revision: crypto.randomUUID(),
   };
   return row;
@@ -137,9 +146,9 @@ export type Copy = "conflict" | "kept";
 export async function createEntry(
   account: OpenAccount,
   entry: NewEntry,
-  text = "",
+  body?: string | Uint8Array,
 ) {
-  const row = await newRow(account, entry, text);
+  const row = await newRow(account, entry, body);
   await insertRow(row);
   edits.dispatchEvent(new Event("saved"));
   return { ...entry, id: row.id };
@@ -209,11 +218,13 @@ function tombstone({ owner, id, locked, base, sending }: Row): Row {
 }
 
 /**
- * What a save did. After "merged" or "conflict" the stored note has text that
- * this one lacks, so reopen it once typing pauses. A conflict saved nothing, and
- * neither did "deleted", when the note is gone.
+ * What a save did. After "merged" the stored note has changes that this one
+ * lacks, until it's refreshed. A conflict saved nothing, because the stored note has
+ * another history. Neither did "deleted", when the note is gone.
  */
 type Saved = "saved" | "merged" | "conflict" | "deleted";
+
+export type OpenNote = Awaited<ReturnType<typeof openNote>>;
 
 export async function openNote(account: OpenAccount, id: string) {
   const db = await connect();
@@ -221,7 +232,7 @@ export async function openNote(account: OpenAccount, id: string) {
   const row: Row = await transaction(db, "readonly", (store) => store.get(key));
   const file = await openFileKey(id, account, row.locked);
   try {
-    const { documentFrom, mergeSnapshots, moveCaret, snapshot } =
+    const { documentFrom, mergeSnapshots, snapshot } =
       await import("./document");
     const doc = documentFrom(
       file.open(FileRecord.Content, 0, row.body),
@@ -251,15 +262,23 @@ export async function openNote(account: OpenAccount, id: string) {
     return {
       text,
       doc,
-      caretFrom: (previous: LoroDoc, offset: number) =>
-        moveCaret(previous, doc, offset),
+      /** Brings in what others stored. False if it has another history or is gone. */
+      async refresh() {
+        const current = await getRow(account.owner, id);
+        if (!current || current.deleted) return false;
+        if (current.revision === revision || isUntouched(current)) return true;
+        if (current.loro !== loro) return false;
+        doc.import(file.open(FileRecord.Content, 0, current.body));
+        revision = current.revision;
+        return true;
+      },
       /** Frees the keys once pending saves finish. */
       close() {
         closed = true;
         release();
       },
-      async save(text: string): Promise<Saved> {
-        bodyText.update(text);
+      /** Stores what `doc` holds by then. */
+      async save(): Promise<Saved> {
         const next = crypto.randomUUID();
         let result = "saved" as Saved;
         saving++;
@@ -309,13 +328,11 @@ export async function openNote(account: OpenAccount, id: string) {
           edits.dispatchEvent(new Event("saved"));
         return result;
       },
-      /** Saves the text as a new note beside this one, or in place of a deleted one. */
-      async saveCopy(text: string, suffix?: string) {
-        const name = suffix ? entry.name + " " + suffix : entry.name;
-        await createEntry(account, { ...entry, name }, text);
+      /** Saves it as a new note beside this one, or in place of a deleted one. */
+      async saveCopy(name: string, reason: Copy) {
+        await createEntry(account, { ...entry, name }, snapshot(doc));
         edits.dispatchEvent(new Event("changed"));
-        const detail: Copy = suffix ? "conflict" : "kept";
-        edits.dispatchEvent(new CustomEvent("copied", { detail }));
+        edits.dispatchEvent(new CustomEvent("copied", { detail: reason }));
       },
     };
   } catch (error) {

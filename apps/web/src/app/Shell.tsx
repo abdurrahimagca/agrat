@@ -75,7 +75,7 @@ export function Shell() {
       {library.unreadable > 0 && <div className="sync-notice" role="alert">{t('files:unreadable', { number: library.unreadable })}</div>}
       {settings ? <Outlet /> : library.state === 'failed' ? <div className="offline" role="alert">{t('files:loadFailed')}</div>
         : library.state === 'loading' ? null : file ?
-        <FileView key={file.id} file={file} act={act} close={() => void navigate({ to: '/' })} /> :
+        <FileView key={file.id} file={file} act={act} rename={name => library.change(file.id, { name })} close={() => void navigate({ to: '/' })} /> :
         <Button main onClick={showNew}>{t('files:new')}</Button>}
     </main>
     <NewDialog open={creating} setOpen={setCreating} entries={library.entries} folder={file?.parent ?? 'inbox'}

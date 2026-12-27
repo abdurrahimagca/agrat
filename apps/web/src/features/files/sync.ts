@@ -173,8 +173,13 @@ async function combine(
   const read = (metadata: Uint8Array): NewEntry =>
     JSON.parse(decoder.decode(key.open(FileRecord.Metadata, 0, metadata)));
   const mine = read(row.metadata);
-  const copyOf = async (name: string) =>
-    newRow(account, { ...mine, name }, (await contents(key, row)).text);
+  // Only notes are edited, and the first edit gives them a history.
+  const copyOf = (name: string) =>
+    newRow(
+      account,
+      { ...mine, name },
+      row.loro ? key.open(FileRecord.Content, 0, row.body) : undefined,
+    );
   if (incoming.deleted)
     return row.edited
       ? { next: incoming, copy: await copyOf(mine.name), reason: "kept" }

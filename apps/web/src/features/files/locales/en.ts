@@ -15,8 +15,6 @@ export default {
   noteText: "Note text",
   write: "Start writing…",
   loading: "Opening…",
-  saved: "Saved on this device",
-  saving: "Saving…",
   loadFailed: "Couldn’t open local data. Reload to try again.",
   unreadable: "Files that couldn’t be opened on this device: {{number}}",
   saveFailed: "Couldn’t save. Copy your text before leaving.",

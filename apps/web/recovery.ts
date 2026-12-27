@@ -1,6 +1,11 @@
 import type { RecoveryKeys } from "@agrat/api-client";
 import { bytesToHex, hexToBytes } from "@noble/hashes/utils.js";
-import { deriveKey, stretch, usernamePattern } from "./stretch";
+import {
+  canonicalUsername,
+  deriveKey,
+  stretch,
+  usernamePattern,
+} from "./stretch";
 
 // Print or save this locally. The prompt is a reminder, never a secret.
 export interface RecoveryKit {
@@ -14,8 +19,7 @@ export function createRecoveryKit(
   username: string,
   question: string,
 ): RecoveryKit {
-  const name = username.trim().toLowerCase();
-  if (!usernamePattern.test(name)) throw new Error("Invalid username");
+  const name = canonicalUsername(username);
   const prompt = question.trim();
   if (!prompt || prompt.length > 256)
     throw new Error("Invalid recovery question");

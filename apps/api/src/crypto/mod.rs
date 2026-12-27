@@ -19,20 +19,6 @@ pub type LoginKey = Hex<32>;
 /// The account key, encrypted on the client. The server can't open it.
 pub type LockedKey = Hex<60>;
 
-impl<const N: usize> Hex<N> {
-    pub fn as_bytes(&self) -> &[u8] {
-        &self.0
-    }
-}
-
-impl<const N: usize> TryFrom<Vec<u8>> for Hex<N> {
-    type Error = Vec<u8>;
-
-    fn try_from(bytes: Vec<u8>) -> Result<Self, Vec<u8>> {
-        bytes.try_into().map(Self)
-    }
-}
-
 impl<const N: usize> std::fmt::Debug for Hex<N> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str("Hex(..)")
@@ -70,6 +56,7 @@ pub enum Purpose {
 pub struct AuthKeys {
     verifier: [u8; 32],
     totp: [u8; 32],
+    locked_key: [u8; 32],
 }
 
 impl AuthKeys {
@@ -78,6 +65,7 @@ impl AuthKeys {
         Self {
             verifier: derive(b"agrat login verifier v1"),
             totp: derive(b"agrat totp secret v1"),
+            locked_key: derive(b"agrat locked account key v1"),
         }
     }
 
@@ -116,29 +104,70 @@ impl AuthKeys {
     }
 
     pub fn seal_totp(&self, username: &str, secret: &[u8]) -> Vec<u8> {
-        let nonce = random::<NONCE_LEN>();
-        let payload = Payload {
-            msg: secret,
-            aad: username.as_bytes(),
-        };
-        let sealed = XChaCha20Poly1305::new(&self.totp.into())
-            .encrypt(&XNonce::from(nonce), payload)
-            .expect("a TOTP secret is far below the cipher's size limit");
-        [nonce.as_slice(), &sealed].concat()
+        seal(&self.totp, username, secret)
     }
 
     /// Returns `None` if the value was changed, belongs to another account or was
     /// sealed with another `AUTH_SECRET`.
     pub fn open_totp(&self, username: &str, sealed: &[u8]) -> Option<Vec<u8>> {
-        let (nonce, msg) = sealed.split_first_chunk::<NONCE_LEN>()?;
-        let payload = Payload {
-            msg,
-            aad: username.as_bytes(),
-        };
-        XChaCha20Poly1305::new(&self.totp.into())
-            .decrypt(&XNonce::from(*nonce), payload)
-            .ok()
+        open(&self.totp, username, sealed)
     }
+
+    /// The client already encrypted this. Without a second layer, a copy of the
+    /// database could be used to test passwords against it.
+    pub fn seal_locked_key(&self, by: LockedWith, username: &str, key: &LockedKey) -> Vec<u8> {
+        seal(&self.locked_key, &by.context(username), &key.0)
+    }
+
+    /// Returns `None` in the same cases as `open_totp`, or for the other copy.
+    pub fn open_locked_key(
+        &self,
+        by: LockedWith,
+        username: &str,
+        sealed: &[u8],
+    ) -> Option<LockedKey> {
+        let key = open(&self.locked_key, &by.context(username), sealed)?;
+        key.try_into().ok().map(Hex)
+    }
+}
+
+/// Which copy of the account key.
+#[derive(Clone, Copy)]
+pub enum LockedWith {
+    Password,
+    Recovery,
+}
+
+impl LockedWith {
+    fn context(self, username: &str) -> String {
+        match self {
+            Self::Password => format!("password:{username}"),
+            Self::Recovery => format!("recovery:{username}"),
+        }
+    }
+}
+
+fn seal(key: &[u8; 32], context: &str, msg: &[u8]) -> Vec<u8> {
+    let nonce = random::<NONCE_LEN>();
+    let payload = Payload {
+        msg,
+        aad: context.as_bytes(),
+    };
+    let sealed = XChaCha20Poly1305::new(key.into())
+        .encrypt(&XNonce::from(nonce), payload)
+        .expect("a secret is far below the cipher's size limit");
+    [nonce.as_slice(), &sealed].concat()
+}
+
+fn open(key: &[u8; 32], context: &str, sealed: &[u8]) -> Option<Vec<u8>> {
+    let (nonce, msg) = sealed.split_first_chunk::<NONCE_LEN>()?;
+    let payload = Payload {
+        msg,
+        aad: context.as_bytes(),
+    };
+    XChaCha20Poly1305::new(key.into())
+        .decrypt(&XNonce::from(*nonce), payload)
+        .ok()
 }
 
 fn mac(key: &[u8; 32], parts: &[&[u8]]) -> Hmac<Sha256> {

@@ -1,7 +1,8 @@
 import type { LockedKeys, RecoveryKeys } from "@agrat/api-client";
 import { bytesToHex, hexToBytes, utf8ToBytes } from "@noble/hashes/utils.js";
-import { derivePassword } from "./password";
+import { checkNewPassword, derivePassword } from "./password";
 import { deriveRecovery, type RecoveryKit } from "./recovery";
+import { canonicalUsername } from "./stretch";
 
 // The account key will lock the keys of files. It's random and never changes, so a
 // new password or kit only has to lock it again, not every file. The server stores
@@ -62,13 +63,20 @@ async function unlock(
   );
 }
 
-// Signing in. Scripts can use the returned key but not read it.
+// Signing in. Scripts can use the returned key but not read it. That only holds if the
+// wrapping key is dropped afterwards, because it can open the locked copy again.
 export async function unlockWithPassword(
   username: string,
   wrappingKey: CryptoKey,
   locked: string,
 ) {
-  return unlock(locked, wrappingKey, username, "password", false);
+  return unlock(
+    locked,
+    wrappingKey,
+    canonicalUsername(username),
+    "password",
+    false,
+  );
 }
 
 // What signup and recovery send to finish. Make a new account key for a signup. For
@@ -83,6 +91,7 @@ export async function newCredentials(
   recovery: RecoveryKeys;
   locked_keys: LockedKeys;
 }> {
+  checkNewPassword(password);
   const name = kit.username;
   const [byPassword, byKit] = await Promise.all([
     derivePassword(name, password),
@@ -99,7 +108,7 @@ export async function newCredentials(
   };
 }
 
-// Recovering. The key can be read so that it can be locked again.
+// Recovering. The key can be read so that it can be locked again. Drop it after that.
 export async function unlockWithKit(
   kit: RecoveryKit,
   wrappingKey: CryptoKey,

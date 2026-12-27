@@ -9,7 +9,7 @@ pub(crate) use repository::{Owner, cancel_recovery};
 use crate::{
     Tx, attempts,
     contract::{Enrollment, FinishEnrollmentRequest},
-    crypto::{self, AuthKeys, Purpose},
+    crypto::{self, AuthKeys, LockedWith, Purpose},
     device,
     error::AuthError,
     invite, session,
@@ -68,7 +68,16 @@ async fn complete(
         kit_verifier: keys.verifier(Purpose::Kit, &username, &recovery.kit_key),
         totp_secret: pending.totp_secret,
         totp_step,
-        locked_keys: request.locked_keys.clone(),
+        password_locked_key: keys.seal_locked_key(
+            LockedWith::Password,
+            &username,
+            &request.locked_keys.password,
+        ),
+        recovery_locked_key: keys.seal_locked_key(
+            LockedWith::Recovery,
+            &username,
+            &request.locked_keys.recovery,
+        ),
     };
     let user_id = match pending.owner {
         Owner::Invite(hash) => create_account(tx, &hash, &username, &credentials).await?,

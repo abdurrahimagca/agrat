@@ -153,10 +153,12 @@ recovery.
 
 Each account has a random account key, made on the device at signup. The server stores
 two copies it can't open, one locked with the password and one with the kit and answer.
+Both are encrypted again with a key from `AUTH_SECRET`, so a stolen database can't be
+used to guess passwords. Someone with the secret too could still guess a weak password.
 Signing in returns the first and starting a recovery the second. Recovery locks the
 same key again with the new credentials, and replacing the kit changes only its copy.
-`apps/web/account.ts` does this for the web app. Losing the password and the kit means
-losing the key. File encryption will use this key and isn't built yet.
+`apps/web/account.ts` does this for the web app. Losing the password and either
+the kit or its answer means losing the key. File encryption will use this key and isn't built yet.
 
 `AUTH_SECRET` is 64 lowercase hex characters, for example from `openssl rand -hex 32`.
 Locally the startup script generates it in `apps/api/.env.auth-secret`. In production,

@@ -6,7 +6,7 @@ pub(crate) use api::{rotate_recovery, start_recovery};
 use crate::{
     auth::{Authenticated, authenticate, lock_minutes},
     contract::{Enrollment, RecoveryRequest, RotateRecoveryRequest},
-    crypto::{AuthKeys, Purpose},
+    crypto::{AuthKeys, LockedWith, Purpose},
     enrollment::{self, Owner},
     error::AuthError,
     session::Session,
@@ -56,9 +56,11 @@ async fn start(
         return Err(AuthError::Unauthorized);
     }
     user::record_recovery(&mut tx, user.id).await?;
+    let locked_key = keys
+        .open_locked_key(LockedWith::Recovery, &username, &user.recovery_locked_key)
+        .ok_or(AuthError::Internal)?;
     let mut started = enrollment::start(&mut tx, keys, username, Owner::User(user.id)).await?;
-    let locked_key = user.recovery_locked_key.try_into();
-    started.locked_account_key = Some(locked_key.map_err(|_| AuthError::Internal)?);
+    started.locked_account_key = Some(locked_key);
     tx.commit().await?;
     Ok(started)
 }
@@ -86,7 +88,9 @@ async fn rotate(
     };
     let kit = keys.verifier(Purpose::Kit, username, &request.recovery.kit_key);
     let answer = keys.verifier(Purpose::Recovery, username, &request.recovery.answer_key);
-    if !user::replace_kit(&mut tx, user_id, &kit, &answer, &request.locked_account_key).await? {
+    let locked_key =
+        keys.seal_locked_key(LockedWith::Recovery, username, &request.locked_account_key);
+    if !user::replace_kit(&mut tx, user_id, &kit, &answer, &locked_key).await? {
         return Err(AuthError::InvalidInput);
     }
     enrollment::cancel_recovery(&mut tx, user_id).await?;

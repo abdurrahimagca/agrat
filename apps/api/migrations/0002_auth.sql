@@ -11,9 +11,10 @@ CREATE TABLE agrat.users (
     kit_verifier bytea NOT NULL,
     recovery_verifier bytea NOT NULL,
     -- The same account key, locked on the device with the password and with the
-    -- recovery kit and answer. The server can't open either.
-    password_locked_key bytea NOT NULL CHECK (octet_length(password_locked_key) = 60),
-    recovery_locked_key bytea NOT NULL CHECK (octet_length(recovery_locked_key) = 60),
+    -- recovery kit and answer. The server can't open either. Encrypted once more with
+    -- a key from AUTH_SECRET, so a copy of the database can't be used to test passwords.
+    password_locked_key bytea NOT NULL CHECK (octet_length(password_locked_key) = 100),
+    recovery_locked_key bytea NOT NULL CHECK (octet_length(recovery_locked_key) = 100),
     totp_secret bytea NOT NULL,
     last_totp_step bigint NOT NULL,
     failed_recoveries integer NOT NULL DEFAULT 0,

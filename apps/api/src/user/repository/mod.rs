@@ -1,4 +1,4 @@
-use crate::{Tx, contract::LockedKeys, crypto::LockedKey};
+use crate::Tx;
 use uuid::Uuid;
 
 pub struct User {
@@ -22,7 +22,8 @@ pub struct Credentials {
     pub kit_verifier: Vec<u8>,
     pub totp_secret: Vec<u8>,
     pub totp_step: i64,
-    pub locked_keys: LockedKeys,
+    pub password_locked_key: Vec<u8>,
+    pub recovery_locked_key: Vec<u8>,
 }
 
 pub async fn username_taken(tx: &mut Tx, username: &str) -> sqlx::Result<bool> {
@@ -54,8 +55,8 @@ pub async fn create(
         &credentials.kit_verifier,
         &credentials.totp_secret,
         credentials.totp_step,
-        credentials.locked_keys.password.as_bytes(),
-        credentials.locked_keys.recovery.as_bytes()
+        &credentials.password_locked_key,
+        &credentials.recovery_locked_key
     )
     .execute(&mut **tx)
     .await?;
@@ -76,8 +77,8 @@ pub async fn replace_credentials(
         &credentials.kit_verifier,
         &credentials.totp_secret,
         credentials.totp_step,
-        credentials.locked_keys.password.as_bytes(),
-        credentials.locked_keys.recovery.as_bytes()
+        &credentials.password_locked_key,
+        &credentials.recovery_locked_key
     )
     .execute(&mut **tx)
     .await?;
@@ -90,14 +91,14 @@ pub async fn replace_kit(
     id: Uuid,
     kit_verifier: &[u8],
     recovery_verifier: &[u8],
-    locked_key: &LockedKey,
+    recovery_locked_key: &[u8],
 ) -> sqlx::Result<bool> {
     let updated = sqlx::query_file!(
         "src/user/repository/sql/replace_kit.sql",
         id,
         kit_verifier,
         recovery_verifier,
-        locked_key.as_bytes()
+        recovery_locked_key
     )
     .execute(&mut **tx)
     .await?;

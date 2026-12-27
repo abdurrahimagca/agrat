@@ -68,6 +68,48 @@ test("the password and the kit both open the same account key", async () => {
     await expect(attempt()).rejects.toThrow();
 }, 30000);
 
+// If this fails, existing account keys can no longer be opened.
+test("copies locked earlier still open", async () => {
+  const oldKit = {
+    version: 1 as const,
+    username: "owl",
+    question: "Which words?",
+    key: "ab".repeat(32),
+  };
+  const [byPassword, byKit] = await Promise.all([
+    derivePassword("owl", password),
+    deriveRecovery(oldKit, answer),
+  ]);
+  expect(byKit.recovery).toEqual({
+    kit_key: "e9ee18efd70a6a66e2460fa108dc3dfc53d1ac975072109f1e90a73f195ed0a6",
+    answer_key:
+      "094c60366b7e60e65cb076d8c4c4ac0483d8374e886ceeccd3a8ed96ebd996fd",
+  });
+  const fromKit = await unlockWithKit(
+    oldKit,
+    byKit.wrappingKey,
+    "da5789b072ff62a9ba1ec74ebb957f6b16703aa9a7f6a1aa44a8b63683564f2feed2d290166031db0a81a9421349471b063f7fdd5c7971de6c377bfa",
+  );
+  expect(await raw(fromKit)).toEqual(new Uint8Array(32).fill(7));
+  // Also with the name as someone might type it.
+  const locked =
+    "dcea27d63bda63771975da05663fa401a650f62e2dc193415de39fcb6173d64f8e8f19795fa59621b4448aec7f749e290de3af63f676dc615bcc4d91";
+  for (const name of ["owl", " Owl "])
+    await unlockWithPassword(name, byPassword.wrappingKey, locked);
+}, 30000);
+
+test("weak passwords and wrong answers are refused", async () => {
+  const accountKey = await createAccountKey();
+  await expect(
+    newCredentials("short", kit, answer, accountKey),
+  ).rejects.toThrow("12 characters");
+  const sent = await newCredentials(password, kit, answer, accountKey);
+  const wrong = await deriveRecovery(kit, answer + "x");
+  await expect(
+    unlockWithKit(kit, wrong.wrappingKey, sent.locked_keys.recovery),
+  ).rejects.toThrow();
+}, 30000);
+
 test("replacing the kit keeps the account key", async () => {
   const accountKey = await createAccountKey();
   const first = await newCredentials(password, kit, answer, accountKey);

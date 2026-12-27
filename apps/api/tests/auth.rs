@@ -509,6 +509,15 @@ async fn secrets_are_not_stored_readable(db: PgPool) {
         .await
         .unwrap();
     assert_ne!(hash, token.as_bytes());
+
+    // A copy of the database must not be enough to test passwords against these.
+    let (by_password, by_kit): (Vec<u8>, Vec<u8>) =
+        sqlx::query_as("SELECT password_locked_key, recovery_locked_key FROM agrat.users")
+            .fetch_one(&db)
+            .await
+            .unwrap();
+    assert!(!by_password.windows(8).any(|part| part == [0xaa; 8]));
+    assert!(!by_kit.windows(8).any(|part| part == [0xbb; 8]));
 }
 
 #[sqlx::test]

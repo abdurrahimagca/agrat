@@ -1,7 +1,7 @@
 //! Password and TOTP checks shared by sign-in and recovery kit rotation.
 use crate::{
     Tx, attempts,
-    crypto::{AuthKeys, LockedKey, LoginKey, Purpose},
+    crypto::{AuthKeys, LockedKey, LockedWith, LoginKey, Purpose},
     device,
     error::AuthError,
     user::{self, User},
@@ -73,10 +73,9 @@ pub(crate) async fn authenticate(
     Ok(Some(Authenticated {
         user_id: user.id,
         device_id,
-        locked_account_key: user
-            .password_locked_key
-            .try_into()
-            .map_err(|_| AuthError::Internal)?,
+        locked_account_key: keys
+            .open_locked_key(LockedWith::Password, username, &user.password_locked_key)
+            .ok_or(AuthError::Internal)?,
     }))
 }
 

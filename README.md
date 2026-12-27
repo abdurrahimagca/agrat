@@ -149,12 +149,14 @@ so knowing a username isn't enough to block recovery.
 
 To replace a kit, sign in and call `POST /auth/recovery/rotate` with the password
 credential, a fresh TOTP code and new recovery credentials. This cancels pending
-recovery. Existing numeric account IDs still work as usernames after migration
-0003. Those users must rotate once to enable recovery under the new rules.
+recovery.
 
-The API and recovery helper are ready for UI integration. File encryption is
-pending. When implemented, rewrap the account key with the new local wrapping
-key and save it atomically with the verifiers during rotation and recovery.
+Each account has a random account key, made on the device at signup. The server stores
+two copies it can't open, one locked with the password and one with the kit and answer.
+Signing in returns the first and starting a recovery the second. Recovery locks the
+same key again with the new credentials, and replacing the kit changes only its copy.
+`apps/web/account.ts` does this for the web app. Losing the password and the kit means
+losing the key. File encryption will use this key and isn't built yet.
 
 `AUTH_SECRET` is 64 lowercase hex characters, for example from `openssl rand -hex 32`.
 Locally the startup script generates it in `apps/api/.env.auth-secret`. In production,

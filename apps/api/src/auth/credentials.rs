@@ -1,7 +1,7 @@
 //! Password and TOTP checks shared by sign-in and recovery kit rotation.
 use crate::{
     Tx, attempts,
-    crypto::{AuthKeys, LoginKey, Purpose},
+    crypto::{AuthKeys, LockedKey, LoginKey, Purpose},
     device,
     error::AuthError,
     user::{self, User},
@@ -16,6 +16,7 @@ pub(crate) struct Authenticated {
     pub user_id: Uuid,
     /// The device passed in, if it really is one of this user's.
     pub device_id: Option<Uuid>,
+    pub locked_account_key: LockedKey,
 }
 
 /// Wrong tries from a known device count on that device, and all others on the
@@ -52,11 +53,11 @@ pub(crate) async fn authenticate(
 
     let verified = match user {
         Some(user) => {
-            unused_step(keys, username, &user, password_key, totp_code)?.map(|step| (user.id, step))
+            unused_step(keys, username, &user, password_key, totp_code)?.map(|step| (user, step))
         }
         None => None,
     };
-    let Some((user_id, step)) = verified else {
+    let Some((user, step)) = verified else {
         let lock = lock_minutes(tries.failed_logins + 1);
         match device_id {
             Some(id) => device::record_failed_login(tx, id, lock).await?,
@@ -64,12 +65,19 @@ pub(crate) async fn authenticate(
         }
         return Ok(None);
     };
-    user::record_code(tx, user_id, step).await?;
+    user::record_code(tx, user.id, step).await?;
     match device_id {
         Some(id) => device::record_login(tx, id).await?,
         None => attempts::clear(tx, &name_hash).await?,
     }
-    Ok(Some(Authenticated { user_id, device_id }))
+    Ok(Some(Authenticated {
+        user_id: user.id,
+        device_id,
+        locked_account_key: user
+            .password_locked_key
+            .try_into()
+            .map_err(|_| AuthError::Internal)?,
+    }))
 }
 
 /// The code's time step, if the password is right and the code wasn't used before.

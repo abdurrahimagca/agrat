@@ -28,10 +28,12 @@ async fn start(
 
     // The kit key is random, so guessing it is hopeless and needs no limit.
     // Counting it would let anyone who knows a username lock out its owner.
-    let kit_ok = user
-        .kit_verifier
-        .as_ref()
-        .is_some_and(|stored| keys.verify(Purpose::Kit, &username, &recovery.kit_key, stored));
+    let kit_ok = keys.verify(
+        Purpose::Kit,
+        &username,
+        &recovery.kit_key,
+        &user.kit_verifier,
+    );
     if !kit_ok {
         return Err(AuthError::Unauthorized);
     }
@@ -54,7 +56,9 @@ async fn start(
         return Err(AuthError::Unauthorized);
     }
     user::record_recovery(&mut tx, user.id).await?;
-    let started = enrollment::start(&mut tx, keys, username, Owner::User(user.id)).await?;
+    let mut started = enrollment::start(&mut tx, keys, username, Owner::User(user.id)).await?;
+    let locked_key = user.recovery_locked_key.try_into();
+    started.locked_account_key = Some(locked_key.map_err(|_| AuthError::Internal)?);
     tx.commit().await?;
     Ok(started)
 }
@@ -82,7 +86,7 @@ async fn rotate(
     };
     let kit = keys.verifier(Purpose::Kit, username, &request.recovery.kit_key);
     let answer = keys.verifier(Purpose::Recovery, username, &request.recovery.answer_key);
-    if !user::replace_kit(&mut tx, user_id, &kit, &answer).await? {
+    if !user::replace_kit(&mut tx, user_id, &kit, &answer, &request.locked_account_key).await? {
         return Err(AuthError::InvalidInput);
     }
     enrollment::cancel_recovery(&mut tx, user_id).await?;

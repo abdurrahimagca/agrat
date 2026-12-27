@@ -20,6 +20,11 @@ fn kit(fill: char) -> Value {
     json!({"kit_key":key(fill), "answer_key":key(if fill == RECOVERY {'f'} else {'0'})})
 }
 
+/// Stands in for an account key locked on the device.
+fn locked(fill: char) -> String {
+    fill.to_string().repeat(120)
+}
+
 struct Reply {
     status: StatusCode,
     headers: HeaderMap,
@@ -121,6 +126,7 @@ async fn finish_with_code(
             "totp_code": otp,
             "password_key": key(password),
             "recovery": kit(recovery),
+            "locked_keys": {"password": locked(password), "recovery": locked(recovery)},
             "client": "native",
         }),
     )
@@ -248,6 +254,45 @@ async fn repeated_wrong_logins_lock_the_account(db: PgPool) {
         .unwrap();
     let ok = login(&db, &account, PASSWORD, &code(&account), "native").await;
     assert_eq!(ok.status, StatusCode::OK);
+}
+
+#[sqlx::test]
+#[ignore = "requires DATABASE_URL with permission to create test databases"]
+async fn the_locked_account_key_follows_the_password_and_kit(db: PgPool) {
+    let (account, _) = sign_up(&db).await;
+    assert!(account.get("locked_account_key").is_none());
+    let recover_with = |fill| post(&db, "/auth/recovery", recover(&account, kit(fill)));
+
+    let signed_in = login_from(&db, &account, PASSWORD, "").await;
+    assert_eq!(signed_in.body["locked_account_key"], locked(PASSWORD));
+    let started = recover_with(RECOVERY).await;
+    assert_eq!(started.body["locked_account_key"], locked(RECOVERY));
+
+    // A new kit changes only its own copy.
+    forget_used_codes(&db).await;
+    let bearer = format!("Bearer {}", signed_in.body["token"].as_str().unwrap());
+    let headers = [("authorization", bearer.as_str())];
+    let body = json!({
+        "password_key": key(PASSWORD),
+        "totp_code": code(&account),
+        "recovery": kit('e'),
+        "locked_account_key": locked('e'),
+    });
+    let path = "/auth/recovery/rotate";
+    let reply = send(&db, Method::POST, path, &headers, Some(body)).await;
+    assert_eq!(reply.status, StatusCode::NO_CONTENT);
+    let signed_in = login_from(&db, &account, PASSWORD, "").await;
+    assert_eq!(signed_in.body["locked_account_key"], locked(PASSWORD));
+
+    // A recovery changes both.
+    let started = recover_with('e').await;
+    assert_eq!(started.body["locked_account_key"], locked('e'));
+    let recovered = finish(&db, &started.body, 'd', 'c').await;
+    assert_eq!(recovered.body["locked_account_key"], locked('d'));
+    let signed_in = login_from(&db, &started.body, 'd', "").await;
+    assert_eq!(signed_in.body["locked_account_key"], locked('d'));
+    let again = recover_with('c').await;
+    assert_eq!(again.body["locked_account_key"], locked('c'));
 }
 
 #[sqlx::test]
@@ -592,7 +637,7 @@ async fn rotation_requires_reauthentication_and_cancels_pending_recovery(db: PgP
     let bearer = format!("Bearer {token}");
     let headers = [("authorization", bearer.as_str())];
     let path = "/auth/recovery/rotate";
-    let body = |password, fill, otp: &str| json!({"password_key":key(password),"totp_code":otp,"recovery":kit(fill)});
+    let body = |password, fill, otp: &str| json!({"password_key":key(password),"totp_code":otp,"recovery":kit(fill),"locked_account_key":locked(fill)});
     forget_used_codes(&db).await;
     let otp = code(&account);
     let valid = body(PASSWORD, 'e', &otp);
@@ -718,6 +763,7 @@ async fn strangers_cannot_lock_out_a_known_device(db: PgPool) {
         "password_key": key(PASSWORD),
         "totp_code": code(&account),
         "recovery": kit('e'),
+        "locked_account_key": locked('e'),
     });
     let headers = [("authorization", bearer.as_str())];
     let path = "/auth/recovery/rotate";

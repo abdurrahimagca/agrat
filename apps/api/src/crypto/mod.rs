@@ -9,31 +9,50 @@ use sha2::{Digest, Sha256};
 
 const NONCE_LEN: usize = 24;
 
-/// A 256-bit key derived on the client, sent as 64 lowercase hex characters.
+/// Bytes of a fixed size, sent as lowercase hex.
 #[derive(Clone)]
-pub struct LoginKey([u8; 32]);
+pub struct Hex<const N: usize>([u8; N]);
 
-impl std::fmt::Debug for LoginKey {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str("LoginKey(..)")
+/// A 256-bit key derived on the client.
+pub type LoginKey = Hex<32>;
+
+/// The account key, encrypted on the client. The server can't open it.
+pub type LockedKey = Hex<60>;
+
+impl<const N: usize> Hex<N> {
+    pub fn as_bytes(&self) -> &[u8] {
+        &self.0
     }
 }
 
-// The generated request types need this, though the API never sends one.
-impl Serialize for LoginKey {
+impl<const N: usize> TryFrom<Vec<u8>> for Hex<N> {
+    type Error = Vec<u8>;
+
+    fn try_from(bytes: Vec<u8>) -> Result<Self, Vec<u8>> {
+        bytes.try_into().map(Self)
+    }
+}
+
+impl<const N: usize> std::fmt::Debug for Hex<N> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("Hex(..)")
+    }
+}
+
+impl<const N: usize> Serialize for Hex<N> {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         serializer.serialize_str(&HEXLOWER.encode(&self.0))
     }
 }
 
-impl<'de> Deserialize<'de> for LoginKey {
+impl<'de, const N: usize> Deserialize<'de> for Hex<N> {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         HEXLOWER
             .decode(String::deserialize(deserializer)?.as_bytes())
             .ok()
             .and_then(|bytes| bytes.try_into().ok())
             .map(Self)
-            .ok_or_else(|| D::Error::custom("expected 64 lowercase hex characters"))
+            .ok_or_else(|| D::Error::custom(format!("expected {} lowercase hex characters", N * 2)))
     }
 }
 

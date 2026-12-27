@@ -29,7 +29,7 @@ export async function stretch(
       deriveKey(root, context, "wrap"),
       "AES-GCM",
       false,
-      ["encrypt", "decrypt"],
+      ["wrapKey", "unwrapKey"],
     );
     return {
       loginKey: bytesToHex(deriveKey(root, context, loginLabel)),

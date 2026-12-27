@@ -40,6 +40,7 @@ pub(crate) async fn start(
         enrollment_token,
         username,
         totp_secret,
+        locked_account_key: None,
     })
 }
 
@@ -67,6 +68,7 @@ async fn complete(
         kit_verifier: keys.verifier(Purpose::Kit, &username, &recovery.kit_key),
         totp_secret: pending.totp_secret,
         totp_step,
+        locked_keys: request.locked_keys.clone(),
     };
     let user_id = match pending.owner {
         Owner::Invite(hash) => create_account(tx, &hash, &username, &credentials).await?,
@@ -113,7 +115,14 @@ async fn finish(
     let mut tx = db.begin().await?;
     let (user_id, username) = complete(&mut tx, keys, &request).await?;
     let device = device::create(&mut tx, user_id).await?;
-    let signed = session::issue(&mut tx, user_id, username, device).await?;
+    let signed = session::issue(
+        &mut tx,
+        user_id,
+        username,
+        device,
+        request.locked_keys.password,
+    )
+    .await?;
     tx.commit().await?;
     Ok(signed)
 }

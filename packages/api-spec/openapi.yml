@@ -333,6 +333,11 @@ components:
       properties:
         enrollment_token:
           type: string
+        locked_account_key:
+          anyOf:
+            - $ref: "#/components/schemas/LockedKey"
+            - type: "null"
+          description: "Only for a recovery. Open it with the old kit and answer, then lock it again with the new credentials."
         totp_secret:
           type: string
           description: "Base32, for typing into an authenticator app."
@@ -349,12 +354,15 @@ components:
         - totp_code
         - password_key
         - recovery
+        - locked_keys
         - client
       properties:
         client:
           $ref: "#/components/schemas/Client"
         enrollment_token:
           type: string
+        locked_keys:
+          $ref: "#/components/schemas/LockedKeys"
         password_key:
           $ref: "#/components/schemas/LoginKey"
         recovery:
@@ -362,6 +370,23 @@ components:
           description: "From a newly made recovery key, also after a recovery."
         totp_code:
           type: string
+    LockedKey:
+      type: string
+      description: "The account key, encrypted on the client. A 12-byte nonce, the encrypted key and its tag, as 120 lowercase hex characters."
+      pattern: "^[0-9a-f]{120}$"
+    LockedKeys:
+      type: object
+      description: "The same account key, locked in two ways."
+      required:
+        - password
+        - recovery
+      properties:
+        password:
+          $ref: "#/components/schemas/LockedKey"
+          description: Locked with the password.
+        recovery:
+          $ref: "#/components/schemas/LockedKey"
+          description: Locked with the recovery kit and answer.
     LoginKey:
       type: string
       description: "A 256-bit key derived on the client, sent as 64 lowercase hex characters."
@@ -416,7 +441,11 @@ components:
         - password_key
         - totp_code
         - recovery
+        - locked_account_key
       properties:
+        locked_account_key:
+          $ref: "#/components/schemas/LockedKey"
+          description: Locked with the new kit and answer.
         password_key:
           $ref: "#/components/schemas/LoginKey"
         recovery:
@@ -449,12 +478,16 @@ components:
       required:
         - username
         - session_id
+        - locked_account_key
       properties:
         device_token:
           type:
             - string
             - "null"
           description: "Only for native clients. Keep it after signing out and send it with the\nnext sign-in, so other people's wrong tries can't lock this device out."
+        locked_account_key:
+          $ref: "#/components/schemas/LockedKey"
+          description: "Open it with the password. Keep it on the device to unlock it again later."
         session_id:
           type: string
           format: uuid

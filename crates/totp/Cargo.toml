@@ -1,0 +1,12 @@
+[package]
+name = "agrat-totp"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+description = "Authenticator secret generation and time-based code verification"
+publish = false
+
+[dependencies]
+data-encoding.workspace = true
+getrandom.workspace = true
+totp-rs.workspace = true

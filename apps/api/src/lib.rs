@@ -1,27 +1,32 @@
+mod api;
+mod attempts;
+pub mod auth;
 pub mod config;
+mod contract;
+mod crypto;
+mod device;
+mod enrollment;
+mod error;
 mod health;
+mod invite;
+mod recovery;
+mod session;
+mod signin;
+mod signup;
 pub mod state;
 pub mod storage;
+mod user;
 
 use axum::Router;
 use tower_http::services::ServeDir;
-use utoipa::OpenApi;
-use utoipa_axum::router::OpenApiRouter;
 
-use state::AppState;
+/// Shared by all modules participating in a single business operation.
+type Tx = sqlx::Transaction<'static, sqlx::Postgres>;
 
-#[derive(OpenApi)]
-struct ApiDoc;
-
-fn routes() -> OpenApiRouter<AppState> {
-    OpenApiRouter::with_openapi(ApiDoc::openapi()).merge(health::router())
-}
-
-pub fn router(state: AppState) -> Router {
-    let app: Router = routes().with_state(state).into();
-    app.fallback_service(ServeDir::new("apps/web/dist"))
-}
-
-pub fn openapi() -> utoipa::openapi::OpenApi {
-    routes().into_openapi()
+pub fn router(state: state::AppState) -> Router {
+    Router::new()
+        .merge(health::router())
+        .merge(api::router())
+        .with_state(state)
+        .fallback_service(ServeDir::new("apps/web/dist"))
 }

@@ -6,3 +6,5 @@ target/
 .dev.vars
 .wrangler/
 *.local
+/.sqlx/
+/packages/api-client/index.ts

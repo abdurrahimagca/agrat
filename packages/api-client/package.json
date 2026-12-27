@@ -5,7 +5,7 @@
   "exports": "./index.ts",
   "scripts": {
     "test": "bun test",
-    "generate": "cargo run --quiet --locked --bin openapi > openapi.json && orval",
+    "generate": "orval",
     "check": "tsc --noEmit --strict --moduleResolution bundler --module esnext --target es2022 index.ts"
   },
   "dependencies": {

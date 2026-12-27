@@ -31,14 +31,19 @@ and run `bun run smoke` from that directory. Set `WEB_URL` for a different origi
 
 ## Rust API
 
-Install Rust with rustup, Bun and Docker Compose.
+Install Rust with rustup, Bun, Node.js 24 for Orval and Docker Compose.
 `rust-toolchain.toml` pins the Rust version.
 From the repository root, start the local services and API with
 
 ```sh
 bun install --frozen-lockfile
+cargo install sqlx-cli --version 0.8.6 --locked --no-default-features --features postgres,rustls
+bun api:prepare
 bun api:dev
 ```
+
+If port 5432 is taken, set `AGRAT_POSTGRES_PORT` in your shell before running
+the API commands. Use the same value for preparation, development and tests.
 
 The API applies pending SQLx migrations before listening on `127.0.0.1:3000`.
 Set `API_ADDR` to override the address. `GET /health` checks the process.
@@ -55,21 +60,108 @@ cargo clippy --locked --workspace --all-targets -- -D warnings
 bun api:test
 ```
 
-Each domain in `apps/api/src` has a `routes.rs` with its own `router()`, merged in `lib.rs`.
-Register handlers with `routes!` so they also appear in the OpenAPI document. Shared
-dependencies live in `AppState`, and `config.rs` reads all environment variables.
+### Changing the API
 
-After changing the API, regenerate and commit the OpenAPI document and Orval React Query
-client in `packages/api-client`. Generation works without a running server or database.
+Edit [the OpenAPI 3.1 contract](packages/api-spec/openapi.yml) first, then add the
+route in `api/mod.rs` with a handler named after its `operationId`. Cargo generates
+the Rust request and response types with [typify](https://github.com/oxidecomputer/typify),
+and a contract test fails if an operation has no route. Orval reads the same file during `bun install`, including in CI. After editing
+the contract, refresh the ignored TypeScript client and check both sides.
 
 ```sh
-bun run --filter @agrat/api-client generate
+bun api:client
 bun run --filter @agrat/api-client check
+cargo check --locked
 ```
 
 Import `useHealth` and `useReady` from `@agrat/api-client` under a TanStack
 `QueryClientProvider`. Requests use the same origin. HTTP errors reject the query.
 Stop both services with `bun api:down`. Named volumes retain the data.
+
+Axum handlers own extraction, HTTP errors,
+headers and cookies. A session-protected operation declares security in OpenAPI
+and takes a `Session` extractor. The contract tests check anonymous access.
+
+### Rust modules
+
+The API runs as one process. Workflows such as `signup/`, `signin/` and
+`recovery/` sit beside `user/`, `device/`, `attempts/`, `invite/`, `enrollment/`, `session/`
+and `auth/` in `apps/api/src`. Each module exposes its operations through
+`mod.rs` and keeps its repository private.
+The initiating workflow passes a transaction to the operations it calls.
+For example, sign-in checks credentials with `auth`, resolves a device and
+issues a session before committing. The `/auth` HTTP routes stay grouped
+together in `api/` regardless of which module handles each request.
+
+Reusable Rust libraries live in `crates/`. The `agrat-totp` crate generates
+authenticator secrets and verifies time-based codes. Account-specific policies
+such as replay prevention and lockouts stay in the API. Run
+`cargo test -p agrat-totp` independently of Postgres or API preparation.
+
+### Changing queries
+
+Keep each application query in a single SQL file. Each module owns its queries in
+`apps/api/src/<module>/repository/sql/`. Its private `repository/mod.rs` uses SQLx's
+checked `query_file!`, `query_file_as!` and `query_file_scalar!` macros.
+
+Run `bun api:prepare` on a fresh checkout and after query or migration changes.
+It starts Postgres, applies migrations and generates ignored `.sqlx/` metadata
+for offline builds. CI runs the same command before Clippy and tests.
+Commit the SQL sources and migrations only.
+
+### Accounts
+
+Choose a pseudonymous username (3–32 ASCII letters, digits or underscores,
+stored lowercase). Sign-in requires a password and a fresh authenticator code.
+The internal UUID stays private. No email, real name or phone is required.
+A signup invite works once within seven days. Print one with
+
+```sh
+bun api:invite
+```
+
+Start with `POST /auth/signup` or `POST /auth/recovery`. Finish within 15 minutes
+at `POST /auth/enrollment` with a new authenticator code, password credential and
+fresh recovery credentials. Recovery replaces the old credentials and ends all
+previous sessions. Login and recovery have independent failed-attempt cooldowns.
+Names without an account get the same login cooldown, so it doesn't reveal which
+usernames exist. Login counts start over a day after the last wrong try.
+
+Use `apps/web/password.ts` to derive the password credential. Every client must use the
+same Argon2id settings and salt, because the server can't tell if one skips them.
+Changing them changes everyone's credentials.
+
+A device that signed in before has its own login cooldown, so strangers who lock the
+account can't lock out its owner. Browsers prove this with a cookie. Native apps keep
+`device_token` after signing out and send it with the next sign-in. A device is forgotten
+after 400 days without a sign-in, after a recovery, or when its session is ended from
+another device. Signing in again on a device ends its previous session.
+
+Use `apps/web/recovery.ts` to create the kit and derive credentials locally.
+Save the username, random key and custom question together. Keep the answer
+separate. Choose several unrelated words (at least 20 characters). A predictable
+answer leaves a stolen kit at risk. Send only the nested `recovery` credentials.
+Treat derived credentials as secrets and exclude them from logs and caches.
+
+Recovery needs the kit and the secret answer, whether the password, the authenticator
+or both are lost. Only wrong answers alongside a correct kit count towards its cooldown,
+so knowing a username isn't enough to block recovery.
+
+To replace a kit, sign in and call `POST /auth/recovery/rotate` with the password
+credential, a fresh TOTP code and new recovery credentials. This cancels pending
+recovery. Existing numeric account IDs still work as usernames after migration
+0003. Those users must rotate once to enable recovery under the new rules.
+
+The API and recovery helper are ready for UI integration. File encryption is
+pending. When implemented, rewrap the account key with the new local wrapping
+key and save it atomically with the verifiers during rotation and recovery.
+
+`AUTH_SECRET` is 64 lowercase hex characters, for example from `openssl rand -hex 32`.
+Locally the startup script generates it in `apps/api/.env.auth-secret`. In production,
+back it up apart from the database. Without it nobody can sign in or recover an account.
+
+Web clients get the session in a `Secure` cookie, so serve the app over HTTPS.
+Browsers other than Safari also accept it on localhost.
 
 ### S3-compatible storage
 

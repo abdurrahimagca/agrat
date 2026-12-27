@@ -2,7 +2,7 @@ import { defineConfig } from "orval";
 
 export default defineConfig({
   agrat: {
-    input: "./openapi.json",
+    input: "../api-spec/openapi.yml",
     output: {
       target: "./index.ts",
       client: "react-query",

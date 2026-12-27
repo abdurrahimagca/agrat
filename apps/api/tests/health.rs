@@ -1,20 +1,12 @@
-use agrat_api::{config::S3Config, router, state::AppState, storage::Storage};
+mod common;
+
+use agrat_api::router;
 use axum::http::StatusCode;
 use axum::{body::Body, http::Request};
 use sqlx::PgPool;
 use tower::ServiceExt;
 
-fn state(db: PgPool) -> AppState {
-    let storage = Storage::new(S3Config {
-        endpoint: "http://127.0.0.1:8333".into(),
-        bucket: "unused".into(),
-        region: "us-east-1".into(),
-        access_key_id: "unused".into(),
-        secret_access_key: "unused".into(),
-    })
-    .unwrap();
-    AppState { db, storage }
-}
+use common::state;
 
 async fn get_status(pool: &PgPool, path: &str) -> StatusCode {
     let request = Request::get(path).body(Body::empty()).unwrap();

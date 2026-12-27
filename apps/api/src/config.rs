@@ -1,8 +1,11 @@
 use std::env;
 
+use data_encoding::HEXLOWER;
+
 pub struct Config {
     pub addr: String,
     pub database_url: String,
+    pub auth_secret: [u8; 32],
     pub s3: S3Config,
 }
 
@@ -19,6 +22,11 @@ impl Config {
         Ok(Self {
             addr: env::var("API_ADDR").unwrap_or_else(|_| "127.0.0.1:3000".into()),
             database_url: required("DATABASE_URL")?,
+            auth_secret: HEXLOWER
+                .decode(required("AUTH_SECRET")?.trim().as_bytes())
+                .ok()
+                .and_then(|bytes| bytes.try_into().ok())
+                .ok_or("AUTH_SECRET must be 64 lowercase hex characters")?,
             s3: S3Config::from_env()?,
         })
     }

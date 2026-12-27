@@ -50,7 +50,7 @@ async fn send(
         .unwrap();
     assert_eq!(response.headers()["cache-control"], "no-store");
     static SPEC: std::sync::LazyLock<Value> = std::sync::LazyLock::new(|| {
-        serde_json::from_str(include_str!("../../../packages/api-spec/openapi.json")).unwrap()
+        yaml_serde::from_str(include_str!("../../../packages/api-spec/openapi.yml")).unwrap()
     });
     let template = if path.starts_with("/auth/sessions/") {
         "/auth/sessions/{id}"
@@ -242,12 +242,94 @@ async fn repeated_wrong_logins_lock_the_account(db: PgPool) {
         .unwrap();
     assert!((1..=60).contains(&wait));
 
-    sqlx::query("UPDATE agrat.users SET locked_until = now()")
+    sqlx::query("UPDATE agrat.login_attempts SET locked_until = now()")
         .execute(&db)
         .await
         .unwrap();
     let ok = login(&db, &account, PASSWORD, &code(&account), "native").await;
     assert_eq!(ok.status, StatusCode::OK);
+}
+
+#[sqlx::test]
+#[ignore = "requires DATABASE_URL with permission to create test databases"]
+async fn wrong_logins_look_the_same_for_names_without_an_account(db: PgPool) {
+    let (account, _) = sign_up(&db).await;
+    let nobody = json!({ "username": "nobody" });
+    for round in 0..3 {
+        let mut seen = Vec::new();
+        for name in [&account, &nobody] {
+            let mut replies = Vec::new();
+            for _ in 0..7 {
+                let reply = login(&db, name, 'c', "000000", "native").await;
+                let locked = reply.headers.contains_key("retry-after");
+                replies.push((reply.status, locked, reply.body));
+            }
+            seen.push(replies);
+        }
+        assert_eq!(seen[0], seen[1], "round {round}");
+        assert_eq!(seen[0][6].0, StatusCode::TOO_MANY_REQUESTS);
+        // First only the lock runs out, then the whole count.
+        let age = ["1 hour", "1 day"][round.min(1)];
+        sqlx::query(&format!(
+            "UPDATE agrat.login_attempts
+             SET locked_until = now(), last_failed_at = now() - interval '{age}'"
+        ))
+        .execute(&db)
+        .await
+        .unwrap();
+    }
+
+    // A wrong login for any name removes the old ones.
+    login(&db, &json!({ "username": "someone" }), 'c', "", "native").await;
+    let names: i64 = sqlx::query_scalar("SELECT count(*) FROM agrat.login_attempts")
+        .fetch_one(&db)
+        .await
+        .unwrap();
+    assert_eq!(names, 1);
+}
+
+#[sqlx::test]
+#[ignore = "requires DATABASE_URL with permission to create test databases"]
+async fn parallel_tries_for_a_name_without_an_account_all_count(db: PgPool) {
+    let nobody = json!({ "username": "nobody" });
+    let attempt = || login(&db, &nobody, 'c', "000000", "native");
+    let replies = tokio::join!(
+        attempt(),
+        attempt(),
+        attempt(),
+        attempt(),
+        attempt(),
+        attempt(),
+        attempt(),
+        attempt()
+    );
+    let replies: [Reply; 8] = replies.into();
+    let locked = replies
+        .iter()
+        .filter(|r| r.status == StatusCode::TOO_MANY_REQUESTS);
+    assert_eq!(locked.count(), 3);
+}
+
+#[sqlx::test]
+#[ignore = "requires DATABASE_URL with permission to create test databases"]
+async fn signing_in_again_replaces_the_devices_session(db: PgPool) {
+    let (account, elsewhere) = sign_up(&db).await;
+    let (device, first) = known_device(&db, &account).await;
+    let again = login_from(&db, &account, PASSWORD, &device).await;
+    assert_eq!(again.status, StatusCode::OK);
+    let second = again.body["token"].as_str().unwrap();
+
+    for (token, status) in [
+        (first.as_str(), StatusCode::UNAUTHORIZED),
+        (second, StatusCode::OK),
+        (elsewhere.as_str(), StatusCode::OK),
+    ] {
+        assert_eq!(get_status(&db, "/auth/session", token).await, status);
+    }
+    let bearer = format!("Bearer {second}");
+    let headers = [("authorization", bearer.as_str())];
+    let list = send(&db, Method::GET, "/auth/sessions", &headers, None).await;
+    assert_eq!(list.body.as_array().unwrap().len(), 2);
 }
 
 #[sqlx::test]
@@ -615,13 +697,14 @@ async fn lock_account(db: &PgPool, account: &Value) {
 async fn strangers_cannot_lock_out_a_known_device(db: PgPool) {
     let (account, _) = sign_up(&db).await;
     let (other_account, _) = sign_up(&db).await;
-    let (device, token) = known_device(&db, &account).await;
+    let (device, _) = known_device(&db, &account).await;
     let (other_device, _) = known_device(&db, &other_account).await;
     lock_account(&db, &account).await;
 
     let reply = login_from(&db, &account, PASSWORD, &device).await;
     assert_eq!(reply.status, StatusCode::OK);
     assert_eq!(reply.body["device_token"], device);
+    let token = reply.body["token"].as_str().unwrap();
     // It doesn't unlock the account for others, and only works on its own account.
     for unknown in ["", other_device.as_str()] {
         let reply = login_from(&db, &account, PASSWORD, unknown).await;

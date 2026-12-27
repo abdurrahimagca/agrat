@@ -7,7 +7,7 @@ use repository::PendingEnrollment;
 pub(crate) use repository::{Owner, cancel_recovery};
 
 use crate::{
-    Tx,
+    Tx, attempts,
     contract::{Enrollment, FinishEnrollmentRequest},
     crypto::{self, AuthKeys, Purpose},
     device,
@@ -72,6 +72,7 @@ async fn complete(
         Owner::Invite(hash) => create_account(tx, &hash, &username, &credentials).await?,
         Owner::User(id) => {
             recover_account(tx, id, &credentials).await?;
+            attempts::clear(tx, &keys.name_hash(&username)).await?;
             id
         }
     };

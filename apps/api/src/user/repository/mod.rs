@@ -9,10 +9,8 @@ pub struct User {
     pub kit_verifier: Option<Vec<u8>>,
     pub totp_secret: Vec<u8>,
     pub last_totp_step: i64,
-    pub failed_logins: i32,
     pub failed_recoveries: i32,
     /// Seconds until the next try is allowed, or `None` if it's allowed now.
-    pub login_wait: Option<i64>,
     pub recovery_wait: Option<i64>,
 }
 
@@ -60,7 +58,7 @@ pub async fn create(
     Ok(inserted.rows_affected() > 0)
 }
 
-/// Also lifts any lock. Returns false if the recovery kit is the old one.
+/// Also lifts any recovery lock. Returns false if the recovery kit is the old one.
 pub async fn replace_credentials(
     tx: &mut Tx,
     id: Uuid,
@@ -102,28 +100,6 @@ pub async fn record_code(tx: &mut Tx, id: Uuid, totp_step: i64) -> sqlx::Result<
     sqlx::query_file!("src/user/repository/sql/record_code.sql", id, totp_step)
         .execute(&mut **tx)
         .await?;
-    Ok(())
-}
-
-pub async fn clear_failed_logins(tx: &mut Tx, id: Uuid) -> sqlx::Result<()> {
-    sqlx::query_file!("src/user/repository/sql/clear_failed_logins.sql", id)
-        .execute(&mut **tx)
-        .await?;
-    Ok(())
-}
-
-pub async fn record_failed_login(
-    tx: &mut Tx,
-    id: Uuid,
-    lock_minutes: Option<i32>,
-) -> sqlx::Result<()> {
-    sqlx::query_file!(
-        "src/user/repository/sql/record_failed_login.sql",
-        id,
-        lock_minutes
-    )
-    .execute(&mut **tx)
-    .await?;
     Ok(())
 }
 

@@ -62,10 +62,10 @@ bun api:test
 
 ### Changing the API
 
-Edit [the OpenAPI 3.1 contract](packages/api-spec/openapi.json) first. The first
-operation tag selects a route group and `operationId` names its Axum handler.
-Cargo generates feature-local routers and Serde types in its build directory.
-Orval reads the same file during `bun install`, including in CI. After editing
+Edit [the OpenAPI 3.1 contract](packages/api-spec/openapi.yml) first, then add the
+route in `api/mod.rs` with a handler named after its `operationId`. Cargo generates
+the Rust request and response types with [typify](https://github.com/oxidecomputer/typify),
+and a contract test fails if an operation has no route. Orval reads the same file during `bun install`, including in CI. After editing
 the contract, refresh the ignored TypeScript client and check both sides.
 
 ```sh
@@ -78,16 +78,14 @@ Import `useHealth` and `useReady` from `@agrat/api-client` under a TanStack
 `QueryClientProvider`. Requests use the same origin. HTTP errors reject the query.
 Stop both services with `bun api:down`. Named volumes retain the data.
 
-The Rust build script supports the subset used here (local schema references,
-objects, string enums, UUIDs, strings, booleans and 64-bit integers). Check it
-when adding a new schema shape. Axum handlers own extraction, HTTP errors,
+Axum handlers own extraction, HTTP errors,
 headers and cookies. A session-protected operation declares security in OpenAPI
 and takes a `Session` extractor. The contract tests check anonymous access.
 
 ### Rust modules
 
 The API runs as one process. Workflows such as `signup/`, `signin/` and
-`recovery/` sit beside `user/`, `device/`, `invite/`, `enrollment/`, `session/`
+`recovery/` sit beside `user/`, `device/`, `attempts/`, `invite/`, `enrollment/`, `session/`
 and `auth/` in `apps/api/src`. Each module exposes its operations through
 `mod.rs` and keeps its repository private.
 The initiating workflow passes a transaction to the operations it calls.
@@ -126,12 +124,18 @@ Start with `POST /auth/signup` or `POST /auth/recovery`. Finish within 15 minute
 at `POST /auth/enrollment` with a new authenticator code, password credential and
 fresh recovery credentials. Recovery replaces the old credentials and ends all
 previous sessions. Login and recovery have independent failed-attempt cooldowns.
+Names without an account get the same login cooldown, so it doesn't reveal which
+usernames exist. Login counts start over a day after the last wrong try.
+
+Use `apps/web/password.ts` to derive the password credential. Every client must use the
+same Argon2id settings and salt, because the server can't tell if one skips them.
+Changing them changes everyone's credentials.
 
 A device that signed in before has its own login cooldown, so strangers who lock the
 account can't lock out its owner. Browsers prove this with a cookie. Native apps keep
 `device_token` after signing out and send it with the next sign-in. A device is forgotten
 after 400 days without a sign-in, after a recovery, or when its session is ended from
-another device.
+another device. Signing in again on a device ends its previous session.
 
 Use `apps/web/recovery.ts` to create the kit and derive credentials locally.
 Save the username, random key and custom question together. Keep the answer

@@ -4,13 +4,27 @@ use chacha20poly1305::{
 };
 use data_encoding::HEXLOWER;
 use hmac::{Hmac, Mac};
-use serde::{Deserialize, Deserializer, de::Error};
+use serde::{Deserialize, Deserializer, Serialize, Serializer, de::Error};
 use sha2::{Digest, Sha256};
 
 const NONCE_LEN: usize = 24;
 
 /// A 256-bit key derived on the client, sent as 64 lowercase hex characters.
+#[derive(Clone)]
 pub struct LoginKey([u8; 32]);
+
+impl std::fmt::Debug for LoginKey {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("LoginKey(..)")
+    }
+}
+
+// The generated request types need this, though the API never sends one.
+impl Serialize for LoginKey {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_str(&HEXLOWER.encode(&self.0))
+    }
+}
 
 impl<'de> Deserialize<'de> for LoginKey {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
@@ -71,6 +85,15 @@ impl AuthKeys {
         self.login_mac(purpose, username, key)
             .verify_slice(stored)
             .is_ok()
+    }
+
+    /// Names tried at sign-in are stored like this, because people sometimes type
+    /// their password into the wrong field.
+    pub fn name_hash(&self, username: &str) -> Vec<u8> {
+        mac(&self.verifier, &[b"username:", username.as_bytes()])
+            .finalize()
+            .into_bytes()
+            .to_vec()
     }
 
     pub fn seal_totp(&self, username: &str, secret: &[u8]) -> Vec<u8> {

@@ -1,8 +1,6 @@
 import type { RecoveryKeys } from "@agrat/api-client";
-import { argon2idAsync } from "@noble/hashes/argon2.js";
-import { hkdf } from "@noble/hashes/hkdf.js";
-import { sha256 } from "@noble/hashes/sha2.js";
-import { bytesToHex, hexToBytes, utf8ToBytes } from "@noble/hashes/utils.js";
+import { bytesToHex, hexToBytes } from "@noble/hashes/utils.js";
+import { deriveKey, stretch, usernamePattern } from "./stretch";
 
 // Print or save this locally. The prompt is a reminder, never a secret.
 export interface RecoveryKit {
@@ -17,7 +15,7 @@ export function createRecoveryKit(
   question: string,
 ): RecoveryKit {
   const name = username.trim().toLowerCase();
-  if (!/^[a-z0-9_]{3,32}$/.test(name)) throw new Error("Invalid username");
+  if (!usernamePattern.test(name)) throw new Error("Invalid username");
   const prompt = question.trim();
   if (!prompt || prompt.length > 256)
     throw new Error("Invalid recovery question");
@@ -34,7 +32,7 @@ export function createRecoveryKit(
 export async function deriveRecovery(kit: RecoveryKit, answer: string) {
   if (
     kit.version !== 1 ||
-    !/^[a-z0-9_]{3,32}$/.test(kit.username) ||
+    !usernamePattern.test(kit.username) ||
     !/^[0-9a-f]{64}$/.test(kit.key)
   )
     throw new Error("Invalid recovery kit");
@@ -45,30 +43,20 @@ export async function deriveRecovery(kit: RecoveryKit, answer: string) {
     );
 
   const key = hexToBytes(kit.key);
-  const context = utf8ToBytes("agrat recovery v1/" + kit.username);
-  const derive = (input: Uint8Array, label: string) =>
-    hkdf(sha256, input, context, utf8ToBytes(label), 32);
-  const root = await argon2idAsync(utf8ToBytes(phrase), key, {
-    m: 65536,
-    t: 3,
-    p: 1,
-    dkLen: 32,
-  });
+  const context = "agrat recovery v1/" + kit.username;
   try {
-    const recovery: RecoveryKeys = {
-      kit_key: bytesToHex(derive(key, "kit")),
-      answer_key: bytesToHex(derive(root, "answer")),
-    };
-    const wrappingKey = await crypto.subtle.importKey(
-      "raw",
-      derive(root, "wrap"),
-      "AES-GCM",
-      false,
-      ["encrypt", "decrypt"],
+    const { loginKey, wrappingKey } = await stretch(
+      phrase,
+      key,
+      context,
+      "answer",
     );
+    const recovery: RecoveryKeys = {
+      kit_key: bytesToHex(deriveKey(key, context, "kit")),
+      answer_key: loginKey,
+    };
     return { recovery, wrappingKey };
   } finally {
     key.fill(0);
-    root.fill(0);
   }
 }

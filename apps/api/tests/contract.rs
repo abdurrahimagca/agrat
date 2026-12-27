@@ -15,7 +15,7 @@ async fn protected_operations_reject_anonymous_requests_before_reading_the_body(
     db.close().await;
     let app = router(common::state(db));
     let spec: Value =
-        serde_json::from_str(include_str!("../../../packages/api-spec/openapi.json")).unwrap();
+        yaml_serde::from_str(include_str!("../../../packages/api-spec/openapi.yml")).unwrap();
     let mut checked = 0;
     for (path, methods) in spec["paths"].as_object().unwrap() {
         for (method, op) in methods.as_object().unwrap() {
@@ -37,6 +37,29 @@ async fn protected_operations_reject_anonymous_requests_before_reading_the_body(
         }
     }
     assert!(checked > 0);
+}
+
+#[tokio::test]
+async fn every_operation_in_the_contract_has_a_route() {
+    let db = PgPool::connect_lazy("postgres://localhost/agrat").unwrap();
+    db.close().await;
+    let app = router(common::state(db));
+    let spec: Value =
+        yaml_serde::from_str(include_str!("../../../packages/api-spec/openapi.yml")).unwrap();
+    for (path, methods) in spec["paths"].as_object().unwrap() {
+        for method in methods.as_object().unwrap().keys() {
+            let request = Request::builder()
+                .method(method.to_uppercase().as_str())
+                .uri(path.replace("{id}", &uuid::Uuid::nil().to_string()))
+                .body(Body::empty())
+                .unwrap();
+            let status = app.clone().oneshot(request).await.unwrap().status();
+            assert!(
+                status != StatusCode::NOT_FOUND && status != StatusCode::METHOD_NOT_ALLOWED,
+                "{method} {path} has no route"
+            );
+        }
+    }
 }
 
 #[tokio::test]

@@ -26,7 +26,13 @@ agrat-totp.workspace = true
 [dev-dependencies]
 totp-rs.workspace = true
 serde_json = "1"
+yaml_serde = "0.10"
 tower = { version = "0.5", features = ["util"] }
 
 [build-dependencies]
-serde_json = "1"
+prettyplease = "0.2"
+schemars = "0.8"
+serde = { version = "1", features = ["derive"] }
+syn = "2"
+typify = { version = "0.11", default-features = false }
+yaml_serde = "0.10"

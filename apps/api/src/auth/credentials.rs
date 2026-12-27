@@ -1,10 +1,10 @@
 //! Password and TOTP checks shared by sign-in and recovery kit rotation.
 use crate::{
-    Tx,
+    Tx, attempts,
     crypto::{AuthKeys, LoginKey, Purpose},
     device,
     error::AuthError,
-    user,
+    user::{self, User},
 };
 use uuid::Uuid;
 
@@ -19,7 +19,9 @@ pub(crate) struct Authenticated {
 }
 
 /// Wrong tries from a known device count on that device, and all others on the
-/// account. Neither lock affects the other, so strangers can't lock out the owner.
+/// name. Neither lock affects the other, so strangers can't lock out the owner.
+/// Names without an account lock the same way, so a lock doesn't reveal that one
+/// exists.
 ///
 /// None means a failed attempt was recorded. The caller must commit it.
 pub(crate) async fn authenticate(
@@ -30,25 +32,54 @@ pub(crate) async fn authenticate(
     totp_code: &str,
     device_id: Option<Uuid>,
 ) -> Result<Option<Authenticated>, AuthError> {
-    let user = user::lock(tx, username)
-        .await?
-        .ok_or(AuthError::Unauthorized)?;
-    let device = match device_id {
-        Some(id) => device::lock(tx, user.id, id)
+    let user = user::lock(tx, username).await?;
+    let device = match (&user, device_id) {
+        (Some(user), Some(id)) => device::lock(tx, user.id, id)
             .await?
             .map(|tries| (id, tries)),
-        None => None,
+        _ => None,
     };
-    let (device_id, failed, wait) = match device {
-        Some((id, tries)) => (Some(id), tries.failed_logins, tries.login_wait),
-        None => (None, user.failed_logins, user.login_wait),
+    let name_hash = keys.name_hash(username);
+    let (device_id, tries) = match device {
+        Some((id, tries)) => (Some(id), tries),
+        None => (None, attempts::lock(tx, &name_hash).await?),
     };
-    if let Some(retry_after_seconds) = wait {
+    if let Some(retry_after_seconds) = tries.login_wait {
         return Err(AuthError::TooManyAttempts {
             retry_after_seconds,
         });
     }
 
+    let verified = match user {
+        Some(user) => {
+            unused_step(keys, username, &user, password_key, totp_code)?.map(|step| (user.id, step))
+        }
+        None => None,
+    };
+    let Some((user_id, step)) = verified else {
+        let lock = lock_minutes(tries.failed_logins + 1);
+        match device_id {
+            Some(id) => device::record_failed_login(tx, id, lock).await?,
+            None => attempts::record_failed(tx, &name_hash, lock).await?,
+        }
+        return Ok(None);
+    };
+    user::record_code(tx, user_id, step).await?;
+    match device_id {
+        Some(id) => device::record_login(tx, id).await?,
+        None => attempts::clear(tx, &name_hash).await?,
+    }
+    Ok(Some(Authenticated { user_id, device_id }))
+}
+
+/// The code's time step, if the password is right and the code wasn't used before.
+fn unused_step(
+    keys: &AuthKeys,
+    username: &str,
+    user: &User,
+    password_key: &LoginKey,
+    totp_code: &str,
+) -> Result<Option<i64>, AuthError> {
     let password_ok = keys.verify(
         Purpose::Password,
         username,
@@ -58,26 +89,8 @@ pub(crate) async fn authenticate(
     let secret = keys
         .open_totp(username, &user.totp_secret)
         .ok_or(AuthError::Internal)?;
-    let unused_step = agrat_totp::verified_step(&secret, totp_code)
-        .filter(|step| password_ok && *step > user.last_totp_step);
-
-    let Some(step) = unused_step else {
-        let lock = lock_minutes(failed + 1);
-        match device_id {
-            Some(id) => device::record_failed_login(tx, id, lock).await?,
-            None => user::record_failed_login(tx, user.id, lock).await?,
-        }
-        return Ok(None);
-    };
-    user::record_code(tx, user.id, step).await?;
-    match device_id {
-        Some(id) => device::record_login(tx, id).await?,
-        None => user::clear_failed_logins(tx, user.id).await?,
-    }
-    Ok(Some(Authenticated {
-        user_id: user.id,
-        device_id,
-    }))
+    Ok(agrat_totp::verified_step(&secret, totp_code)
+        .filter(|step| password_ok && *step > user.last_totp_step))
 }
 
 pub fn lock_minutes(failed: i32) -> Option<i32> {

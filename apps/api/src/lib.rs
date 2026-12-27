@@ -1,4 +1,5 @@
 mod api;
+mod attempts;
 pub mod auth;
 pub mod config;
 mod contract;

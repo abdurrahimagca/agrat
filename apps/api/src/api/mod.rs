@@ -8,12 +8,26 @@ use crate::{
     signup::start_signup,
     state::AppState,
 };
-use axum::http::{HeaderValue, header::CACHE_CONTROL};
+use axum::{
+    Router,
+    http::{HeaderValue, header::CACHE_CONTROL},
+    routing::{delete, get, post},
+};
 use tower_http::set_header::SetResponseHeaderLayer;
 
-pub(crate) fn router() -> axum::Router<AppState> {
-    include!(concat!(env!("OUT_DIR"), "/auth_routes.rs")).layer(SetResponseHeaderLayer::overriding(
-        CACHE_CONTROL,
-        HeaderValue::from_static("no-store"),
-    ))
+pub(crate) fn router() -> Router<AppState> {
+    Router::new()
+        .route("/auth/signup", post(start_signup))
+        .route("/auth/enrollment", post(finish_enrollment))
+        .route("/auth/login", post(login))
+        .route("/auth/logout", post(logout))
+        .route("/auth/recovery", post(start_recovery))
+        .route("/auth/recovery/rotate", post(rotate_recovery))
+        .route("/auth/session", get(current_session))
+        .route("/auth/sessions", get(list_sessions))
+        .route("/auth/sessions/{id}", delete(end_session))
+        .layer(SetResponseHeaderLayer::overriding(
+            CACHE_CONTROL,
+            HeaderValue::from_static("no-store"),
+        ))
 }

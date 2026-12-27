@@ -20,11 +20,15 @@ pub async fn find(db: &PgPool, token: &str) -> sqlx::Result<Option<Session>> {
     Ok(session)
 }
 
-/// Returns the session ID and its token.
+/// Returns the session ID and its token. Ends the device's previous session.
 pub async fn create(tx: &mut Tx, user_id: Uuid, device_id: Uuid) -> sqlx::Result<(Uuid, String)> {
-    sqlx::query_file!("src/session/repository/sql/delete_expired.sql", user_id)
-        .execute(&mut **tx)
-        .await?;
+    sqlx::query_file!(
+        "src/session/repository/sql/delete_old.sql",
+        user_id,
+        device_id
+    )
+    .execute(&mut **tx)
+    .await?;
     let (id, token) = (Uuid::new_v4(), crypto::new_token());
     sqlx::query_file!(
         "src/session/repository/sql/create.sql",

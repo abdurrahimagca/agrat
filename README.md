@@ -66,6 +66,29 @@ and run `bun run smoke` from that directory. Set `WEB_URL` for a different origi
 and `SCREENSHOTS` to a folder to save a picture of each account screen. It creates accounts
 in the local database and waits for a new authenticator code, so it takes a few minutes.
 
+## Deployment
+
+Every push to `main` runs the CI checks, builds the image in `Dockerfile` and pushes it to
+`ghcr.io/abdurrahimagca/agrat`. The deploy job then calls the webhook in the `DEPLOY_WEBHOOK_URL`
+secret, and Dokploy pulls the `main` tag and serves it at https://agrat.space. Migrations run when
+the API starts. To roll back, set the image tag in Dokploy to an older commit's SHA. That doesn't
+undo migrations.
+
+The app needs these variables in Dokploy:
+
+| Variable | Value |
+| --- | --- |
+| `DATABASE_URL` | The Postgres in the same Dokploy project |
+| `AUTH_SECRET` | `openssl rand -hex 32`. Keep a copy elsewhere: without it nobody can sign in, even with a database backup |
+| `S3_ENDPOINT` | `https://<account ID>.r2.cloudflarestorage.com`, without the bucket |
+| `S3_BUCKET` | `agrat-prod` |
+| `S3_REGION` | `auto` |
+| `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` | An R2 key that can read and write that bucket |
+
+Run `invite` in the app's container for a signup code.
+
+To build the image locally, run `bun api:prepare` and then `docker build -t agrat .`.
+
 ## Offline use
 
 Use the production build on HTTPS or localhost. Open it once online and sign in.

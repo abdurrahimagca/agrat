@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useHealth } from '@agrat/api-client'
 import { IconButton } from '@/components/Button'
@@ -14,18 +15,21 @@ function Connection() {
 
 type Props = {
   file: Entry
-  drawing: boolean
-  setDrawing: (drawing: boolean) => void
+  /** Buttons before the menu. */
+  children?: ReactNode
+  /** At the top of the menu. */
+  items?: ReactNode
   act: Act
   close: () => void
 }
 
 /** At the top right of an open file. */
-export function FileTools({ file, drawing, setDrawing, act, close }: Props) {
+export function FileTools({ file, children, items, act, close }: Props) {
   const { t } = useTranslation('files')
   return <div className="tools">
-    {file.kind === 'note' && <IconButton icon="draw" label={t('draw')} aria-pressed={drawing} onClick={() => setDrawing(!drawing)} />}
+    {children}
     <Menu title={<Connection />} trigger={<IconButton icon="more" label={t('more')} />}>
+      {items}
       <EntryItems entry={file} act={act} />
       <MenuItem icon="close" onClick={close}>{t('closeFile')}</MenuItem>
     </Menu>

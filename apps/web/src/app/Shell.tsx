@@ -4,7 +4,7 @@ import { Outlet, useLocation, useNavigate, useParams } from '@tanstack/react-rou
 import { Button, IconButton } from '@/components/Button'
 import { SideDrawer } from '@/components/SideDrawer'
 import { type Action, EntryDialog } from '@/features/files/EntryActions'
-import { FileView } from '@/features/files/FileView'
+import { type Focus, FileView } from '@/features/files/FileView'
 import { NewDialog } from '@/features/files/NewDialog'
 import { type NewEntry, useLibrary } from '@/features/files/useLibrary'
 import { Home } from './Home'
@@ -26,6 +26,7 @@ export function Shell() {
   const [drawer, setDrawer] = useState(false)
   const [creating, setCreating] = useState(false)
   const [action, setAction] = useState<Action>()
+  const [focus, setFocus] = useState<Focus>('off')
   const hidden = mobile || collapsed
 
   useEffect(() => {
@@ -36,6 +37,8 @@ export function Shell() {
     compact.addEventListener('change', resize)
     return () => compact.removeEventListener('change', resize)
   }, [])
+
+  useEffect(() => setFocus('off'), [id])
 
   const showSidebar = (shown: boolean) => mobile ? setDrawer(shown) : setCollapsed(!shown)
   const open = (id: string) => void navigate({ to: '/files/$id', params: { id } })
@@ -61,11 +64,11 @@ export function Shell() {
     close={() => showSidebar(false)} />
 
   return <>
-    {!hidden && sidebar}
+    {!hidden && focus === 'off' && sidebar}
     <SideDrawer open={drawer} setOpen={setDrawer} label={t('sidebar')}>{sidebar}</SideDrawer>
-    <main>
+    <main data-focus={focus}>
       <header>
-        {hidden && <>
+        {hidden && focus === 'off' && <>
           <Home small />
           <IconButton icon="sidebar" label={t('openSidebar')} onClick={() => showSidebar(true)} />
         </>}
@@ -75,7 +78,7 @@ export function Shell() {
       {library.unreadable > 0 && <div className="sync-notice" role="alert">{t('files:unreadable', { number: library.unreadable })}</div>}
       {settings ? <Outlet /> : library.state === 'failed' ? <div className="offline" role="alert">{t('files:loadFailed')}</div>
         : library.state === 'loading' ? null : file ?
-        <FileView key={file.id} file={file} act={act} rename={name => library.change(file.id, { name })} close={() => void navigate({ to: '/' })} /> :
+        <FileView key={file.id} file={file} act={act} focus={focus} setFocus={setFocus} rename={name => library.change(file.id, { name })} close={() => void navigate({ to: '/' })} /> :
         <Button main onClick={showNew}>{t('files:new')}</Button>}
     </main>
     <NewDialog open={creating} setOpen={setCreating} entries={library.entries} folder={file?.parent ?? 'inbox'}

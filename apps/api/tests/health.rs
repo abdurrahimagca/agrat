@@ -2,19 +2,19 @@ mod common;
 
 use agrat_api::router;
 use axum::http::StatusCode;
-use axum::{body::Body, http::Request};
+use axum::{body::Body, http::Request, response::Response};
 use sqlx::PgPool;
 use tower::ServiceExt;
 
 use common::state;
 
-async fn get_status(pool: &PgPool, path: &str) -> StatusCode {
+async fn get(pool: &PgPool, path: &str) -> Response {
     let request = Request::get(path).body(Body::empty()).unwrap();
-    router(state(pool.clone()))
-        .oneshot(request)
-        .await
-        .unwrap()
-        .status()
+    router(state(pool.clone())).oneshot(request).await.unwrap()
+}
+
+async fn get_status(pool: &PgPool, path: &str) -> StatusCode {
+    get(pool, path).await.status()
 }
 
 #[tokio::test]
@@ -45,5 +45,21 @@ async fn unknown_api_paths_and_assets_are_not_pages() {
     pool.close().await;
     for path in ["/auth/missing", "/assets/missing.js"] {
         assert_eq!(get_status(&pool, path).await, StatusCode::NOT_FOUND);
+    }
+}
+
+/// Books are pages of the app's own origin, so this is all that keeps their scripts from running.
+#[tokio::test]
+async fn pages_only_run_scripts_of_the_app() {
+    let pool = PgPool::connect_lazy("postgres://localhost/agrat").unwrap();
+    for path in ["/", "/notes/missing"] {
+        let response = get(&pool, path).await;
+        let policy = response.headers()["content-security-policy"]
+            .to_str()
+            .unwrap();
+        let scripts = policy
+            .split("; ")
+            .find(|rule| rule.starts_with("script-src "));
+        assert_eq!(scripts, Some("script-src 'self' 'wasm-unsafe-eval'"));
     }
 }

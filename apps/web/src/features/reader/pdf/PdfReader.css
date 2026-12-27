@@ -1,0 +1,21 @@
+/* pdf.js wants to scroll inside an element that's placed like this. A pinch zooms the pages and not the app. */
+.pdf { position: absolute; inset: 0; overflow: auto; outline: none; touch-action: pan-x pan-y }
+.pdf .pdfViewer { --page-margin: var(--s-5) auto; min-height: 100%; padding-bottom: 1px }
+.pdf .pdfViewer .page { margin: var(--s-5) auto; border-radius: var(--radius); outline: 1px solid color-mix(in srgb, var(--text) 15%, transparent) }
+.pdf .pdfViewer :is(.canvasWrapper, canvas) { border-radius: inherit }
+/* Room around pages that fit. Zoomed in, they get the whole screen. */
+.pdf[data-fit=page-fit]:not([data-layout=scroll]) { inset: var(--s-5) }
+/* The gap above and below would make a page that fits scroll. */
+.pdf:not([data-layout=scroll]) .pdfViewer { display: grid; align-content: center; justify-content: safe center; padding: 0 }
+.pdf:not([data-layout=scroll]) .pdfViewer .page { margin-block: 0 }
+
+/* Black ink on the theme's background: white disappears in a multiply. */
+.pdf[data-tint] .pdfViewer .page { background: none }
+.pdf[data-tint=light] canvas { mix-blend-mode: multiply }
+/* Turned to light ink on black first, because black disappears in a screen. */
+.pdf[data-tint=dark] canvas { filter: invert(1) hue-rotate(180deg) brightness(.85); mix-blend-mode: screen }
+
+@media (max-width: 600px) { .pdf[data-fit=page-fit]:not([data-layout=scroll]) { inset: var(--s-2) } }
+
+::highlight(found) { background: rgb(254 142 55 / .3) }
+::highlight(found-now) { background: rgb(254 80 0 / .5) }

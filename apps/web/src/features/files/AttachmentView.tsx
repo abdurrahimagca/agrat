@@ -24,7 +24,6 @@ export function Attachment({ file }: { file: Entry }) {
   return <div className="attachment">
     <div className="meta">{t('bytes', { count: data.size })} · <a download={file.name} href={data.url}>{t('download')}</a></div>
     {data.type.startsWith('image/') ? <img alt={file.name} src={data.url} /> :
-      data.type === 'application/pdf' ? <iframe title={file.name} src={data.url} /> :
       data.text !== undefined ? <pre>{data.text}</pre> : <p>{t('noPreview')}</p>}
   </div>
 }

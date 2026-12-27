@@ -7,7 +7,11 @@ main header {
   border-bottom: 1px solid var(--rule);
   font-weight: 500;
 }
-main header span { margin-left: var(--s-3); margin-right: 120px }
+main header span { margin-left: var(--s-3); margin-right: 144px }
+/* While reading, the header and its buttons only show up at the top edge. */
+main:not([data-focus=off]) > :is(header, .tools) { z-index: 1; transition: opacity 150ms }
+main:not([data-focus=off]) > header { position: absolute; inset: 0 0 auto; background: var(--sheet) }
+main[data-focus=hidden]:not(:has(> .tools :is(:focus-visible, [data-popup-open]))) > :is(header, .tools) { opacity: 0; pointer-events: none }
 section {
   overflow: auto;
   flex: 1;

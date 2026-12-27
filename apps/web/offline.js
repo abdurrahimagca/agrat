@@ -19,6 +19,14 @@ self.addEventListener('fetch', event => {
   if (request.method !== 'GET' || url.origin !== self.location.origin) return
   const page = request.mode === 'navigate' && /^\/(files\/|settings(?:\/|$)|sign-in$|sign-up$|recover$|$)/.test(url.pathname)
   const path = page ? '/index.html' : url.pathname
+  // Large, and most people never need them. They work offline after the first time.
+  if (LATER.includes(path)) return event.respondWith(caches.open(cacheName).then(async cache => {
+    const known = await cache.match(path)
+    if (known) return known
+    const response = await fetch(request)
+    if (response.ok) event.waitUntil(cache.put(path, response.clone()).catch(() => {}))
+    return response
+  }))
   if (!ASSETS.includes(path)) return
   event.respondWith(caches.open(cacheName).then(async cache => await cache.match(path) ?? fetch(request)))
 })

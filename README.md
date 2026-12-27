@@ -35,11 +35,12 @@ Notes have headings, lists, to-dos, dividers, bold, italic, code and highlights.
 **+** menu, the toolbar on selected text, or type `#`, `##`, `-`, `1.`, `[]` or `---`.
 Tables, images and quotes from files are still pending.
 Drawing strokes are still pending.
+PDF and EPUB files open in a reader with search, contents, themes and page layouts.
 
 The app is in `apps/web/src`:
 
 - `app` has the pages (`router.tsx`), the sidebar and the styles every screen shares.
-- `features` has a folder for each part: `auth`, `settings`, `files`, `notes` and `keys`. Its screens,
+- `features` has a folder for each part: `auth`, `settings`, `files`, `notes`, `reader` and `keys`. Its screens,
   logic, styles, texts and tests are all in there.
 - `components` are the shared ones, built on [Base UI](https://base-ui.com) and styled with
   the design tokens. `Icon.tsx` is the only file that imports [Hugeicons](https://hugeicons.com).
@@ -154,8 +155,7 @@ device keeps the file's ID, key and revisions, to not bring it back. There is no
 
 ### Uploaded files
 
-The content of a file never changes. Download a copy to edit in another application. PDF
-preview uses the browser PDF viewer. PNG, JPEG, GIF, WebP, AVIF and plain
+The content of a file never changes. Download a copy to edit in another application. PNG, JPEG, GIF, WebP, AVIF and plain
 text open in the app. Other formats have a download link.
 
 The browser encrypts chunks of up to 1 MiB as content records starting at
@@ -178,6 +178,25 @@ Clients check the encrypted revision against the advertised revision, and
 reject missing or older known generations. This cannot detect a server
 withholding changes the device has never seen. Shared spaces
 and key rotation will need additional protocol support.
+
+### Reading
+
+`features/reader` shows PDFs with [PDF.js](https://mozilla.github.io/pdf.js/) and EPUBs with
+[foliate-js](https://github.com/johnfactotum/foliate-js). `engines.ts` adds the files these
+load by themselves to the build. The service worker caches the larger ones when they're first used.
+
+A scanned page is shown right away. [Tesseract](https://github.com/naptha/tesseract.js) then
+reads its text in a worker on the device, in English and Turkish, one page at a time and
+starting with the page on screen. Other pages are only read when they're opened or for a search.
+The first scan loads about 9 MB, so open one online before reading scans offline.
+
+The place in a file and the text of its scanned pages are encrypted with the file's key, as
+content records 3 and 4. They stay on the device and are deleted with the file. They don't sync yet.
+
+An EPUB is a set of web pages, shown in frames with the app's own origin. The
+`Content-Security-Policy` in `apps/api/src/lib.rs` keeps their scripts from running and their
+pictures from loading from other servers. Send the same header if something else serves the app.
+The development server doesn't send it, so only open books you trust there.
 
 ## Rust API
 

@@ -34,6 +34,10 @@ impl From<Error> for JsValue {
 pub enum Record {
     Metadata = 1,
     Content = 2,
+    /// Where someone stopped reading.
+    Place = 3,
+    /// The text read from a picture of a page. The index is the page number.
+    PageText = 4,
 }
 
 #[cfg_attr(target_arch = "wasm32", wasm_bindgen)]

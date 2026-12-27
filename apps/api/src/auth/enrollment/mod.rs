@@ -1,16 +1,18 @@
 //! Sets up a new authenticator, for a signup or a recovery.
-use super::{canonical, session};
+pub(super) mod api;
+
+use super::{invite, session};
+use crate::totp;
 use sqlx::PgPool;
 use uuid::Uuid;
 
 use crate::auth::{
-    contract::{Enrollment, FinishEnrollmentRequest, SignupRequest},
+    contract::{Enrollment, FinishEnrollmentRequest},
     crypto::{self, AuthKeys, Purpose},
     error::AuthError,
     repository::{
         Tx, devices,
         enrollments::{self, Owner, PendingEnrollment},
-        invites,
         users::{self, Credentials},
     },
 };
@@ -21,7 +23,7 @@ pub(super) async fn start(
     username: String,
     owner: Owner,
 ) -> Result<Enrollment, AuthError> {
-    let secret = crypto::random::<20>();
+    let secret = totp::new_secret();
     let enrollment_token = crypto::new_token();
     let pending = PendingEnrollment {
         owner,
@@ -31,7 +33,7 @@ pub(super) async fn start(
     enrollments::replace(tx, &enrollment_token, &pending).await?;
 
     let username = pending.username;
-    let totp_secret = data_encoding::BASE32_NOPAD.encode(&secret);
+    let totp_secret = totp::base32(&secret);
     Ok(Enrollment {
         totp_uri: format!("otpauth://totp/agrat:{username}?secret={totp_secret}&issuer=agrat"),
         enrollment_token,
@@ -55,7 +57,7 @@ async fn complete(
         .open_totp(&username, &pending.totp_secret)
         .ok_or(AuthError::Internal)?;
     let totp_step =
-        crypto::totp_step(&secret, &request.totp_code).ok_or(AuthError::Unauthorized)?;
+        totp::verified_step(&secret, &request.totp_code).ok_or(AuthError::Unauthorized)?;
 
     let recovery = &request.recovery;
     let credentials = Credentials {
@@ -81,9 +83,7 @@ async fn create_account(
     username: &str,
     credentials: &Credentials,
 ) -> Result<Uuid, AuthError> {
-    if !invites::consume(tx, invite_hash).await? {
-        return Err(AuthError::Unauthorized);
-    }
+    invite::consume(tx, invite_hash).await?;
     let id = Uuid::new_v4();
     if !users::create(tx, id, username, credentials).await? {
         return Err(AuthError::UsernameTaken);
@@ -103,27 +103,7 @@ async fn recover_account(
     Ok(())
 }
 
-pub async fn signup(
-    db: &PgPool,
-    keys: &AuthKeys,
-    request: SignupRequest,
-) -> Result<Enrollment, AuthError> {
-    let invite_hash = crypto::hash(request.invite.trim());
-    let mut tx = db.begin().await?;
-    // Checked first, so usernames can't be looked up without an invite.
-    if !invites::lock(&mut tx, &invite_hash).await? {
-        return Err(AuthError::Unauthorized);
-    }
-    let username = canonical(&request.username)?;
-    if users::username_taken(&mut tx, &username).await? {
-        return Err(AuthError::UsernameTaken);
-    }
-    let started = start(&mut tx, keys, username, Owner::Invite(invite_hash)).await?;
-    tx.commit().await?;
-    Ok(started)
-}
-
-pub async fn finish(
+async fn finish(
     db: &PgPool,
     keys: &AuthKeys,
     request: FinishEnrollmentRequest,

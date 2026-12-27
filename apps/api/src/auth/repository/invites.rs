@@ -14,7 +14,7 @@ pub async fn create(db: &PgPool, code: &str) -> sqlx::Result<()> {
 
 /// Returns false if the invite is wrong, used or expired.
 pub async fn lock(tx: &mut Tx, invite_hash: &[u8]) -> sqlx::Result<bool> {
-    let invite = sqlx::query_file!("src/auth/repository/sql/invites/lock.sql", invite_hash,)
+    let invite = sqlx::query_file!("src/auth/repository/sql/invites/lock.sql", invite_hash)
         .fetch_optional(&mut **tx)
         .await?;
     Ok(invite.is_some())

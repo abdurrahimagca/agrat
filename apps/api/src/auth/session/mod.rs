@@ -1,7 +1,10 @@
+pub(super) mod api;
+mod cookie;
+mod extractor;
+
 use crate::auth::{
     contract::SessionInfo,
     error::AuthError,
-    model::Session,
     repository::{
         Tx,
         devices::{self, Device},
@@ -11,7 +14,18 @@ use crate::auth::{
 use sqlx::PgPool;
 use uuid::Uuid;
 
-pub struct SignIn {
+/// The signed-in device. A handler that takes this argument requires a session.
+///
+/// Native apps send the token in the `Authorization` header. The web app gets it
+/// in a cookie that scripts can't read.
+pub struct Session {
+    pub id: Uuid,
+    pub user_id: Uuid,
+    pub username: String,
+    pub device_id: Uuid,
+}
+
+pub(super) struct SignIn {
     pub username: String,
     pub session_id: Uuid,
     pub token: String,
@@ -33,23 +47,23 @@ pub(super) async fn issue(
     })
 }
 
-pub async fn authenticate(db: &PgPool, token: &str) -> Result<Session, AuthError> {
+async fn authenticate(db: &PgPool, token: &str) -> Result<Session, AuthError> {
     sessions::find(db, token)
         .await?
         .ok_or(AuthError::Unauthorized)
 }
 
-pub async fn list(db: &PgPool, current: &Session) -> Result<Vec<SessionInfo>, AuthError> {
+async fn list(db: &PgPool, current: &Session) -> Result<Vec<SessionInfo>, AuthError> {
     Ok(sessions::list(db, current).await?)
 }
 
 /// Signing out leaves the device known for its next login.
-pub async fn logout(db: &PgPool, current: &Session) -> Result<(), AuthError> {
+async fn logout(db: &PgPool, current: &Session) -> Result<(), AuthError> {
     Ok(sessions::end(db, current.id).await?)
 }
 
 /// Remote sign-out forgets the device and all of its sessions.
-pub async fn revoke(db: &PgPool, current: &Session, id: Uuid) -> Result<(), AuthError> {
+async fn revoke(db: &PgPool, current: &Session, id: Uuid) -> Result<(), AuthError> {
     if !devices::forget(db, current.user_id, id).await? {
         return Err(AuthError::NotFound);
     }

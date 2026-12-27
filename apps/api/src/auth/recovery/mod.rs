@@ -1,11 +1,13 @@
 //! Checks a recovery kit and its secret answer.
+pub(super) mod api;
+
 use sqlx::PgPool;
 
 use crate::auth::{
+    Session,
     contract::{Enrollment, RecoveryRequest, RotateRecoveryRequest},
     crypto::{AuthKeys, Purpose},
     error::AuthError,
-    model::Session,
     repository::{
         enrollments::{self, Owner},
         users,
@@ -13,11 +15,12 @@ use crate::auth::{
 };
 
 use super::{
-    canonical, enrollment,
-    login::{Authenticated, authenticate, lock_minutes},
+    credentials::{Authenticated, authenticate, lock_minutes},
+    enrollment,
+    username::canonical,
 };
 
-pub async fn start(
+async fn start(
     db: &PgPool,
     keys: &AuthKeys,
     request: RecoveryRequest,
@@ -62,7 +65,7 @@ pub async fn start(
     Ok(started)
 }
 
-pub async fn rotate(
+async fn rotate(
     db: &PgPool,
     keys: &AuthKeys,
     session: &Session,

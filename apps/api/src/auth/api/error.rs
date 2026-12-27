@@ -3,7 +3,7 @@ use axum::{
     response::{IntoResponse, Response},
 };
 
-use super::AuthError;
+use crate::auth::error::AuthError;
 
 impl IntoResponse for AuthError {
     fn into_response(self) -> Response {

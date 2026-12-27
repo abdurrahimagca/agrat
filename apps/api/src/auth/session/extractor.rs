@@ -1,4 +1,4 @@
-use super::{AuthError, Session, cookie, service};
+use super::{AuthError, Session, cookie};
 use axum::{
     extract::{FromRef, FromRequestParts},
     http::{HeaderMap, Method, header::AUTHORIZATION, request::Parts},
@@ -14,7 +14,7 @@ where
 
     async fn from_request_parts(parts: &mut Parts, state: &S) -> Result<Self, AuthError> {
         let token = token(&parts.method, &parts.headers).ok_or(AuthError::Unauthorized)?;
-        service::session::authenticate(&PgPool::from_ref(state), token).await
+        super::authenticate(&PgPool::from_ref(state), token).await
     }
 }
 

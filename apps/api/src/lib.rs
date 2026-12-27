@@ -3,6 +3,7 @@ pub mod config;
 mod health;
 pub mod state;
 pub mod storage;
+mod totp;
 
 use axum::Router;
 use tower_http::services::ServeDir;

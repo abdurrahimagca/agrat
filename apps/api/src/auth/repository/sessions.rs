@@ -1,5 +1,5 @@
 use super::Tx;
-use crate::auth::{contract::SessionInfo, crypto, model::Session};
+use crate::auth::{Session, contract::SessionInfo, crypto};
 use sqlx::PgPool;
 use uuid::Uuid;
 

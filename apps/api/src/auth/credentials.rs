@@ -1,50 +1,11 @@
-//! Checks a password and authenticator code, and slows down guessing.
-use sqlx::PgPool;
-use uuid::Uuid;
-
-use crate::auth::{
-    contract::LoginRequest,
-    crypto::{self, AuthKeys, LoginKey, Purpose},
+//! Password and TOTP checks shared by sign-in and recovery kit rotation.
+use super::{
+    crypto::{AuthKeys, LoginKey, Purpose},
     error::AuthError,
     repository::{Tx, devices, users},
 };
-
-use super::{canonical, session};
-
-pub async fn sign_in(
-    db: &PgPool,
-    keys: &AuthKeys,
-    request: LoginRequest,
-    known_device: Option<String>,
-) -> Result<session::SignIn, AuthError> {
-    let username = canonical(&request.username)?;
-    let token = request.device_token.or(known_device);
-    let known = match token {
-        Some(token) => devices::find(db, token).await?,
-        None => None,
-    };
-    let mut tx = db.begin().await?;
-    let Some(Authenticated { user_id, device_id }) = authenticate(
-        &mut tx,
-        keys,
-        &username,
-        &request.password_key,
-        &request.totp_code,
-        known.as_ref().map(|device| device.id),
-    )
-    .await?
-    else {
-        tx.commit().await?;
-        return Err(AuthError::Unauthorized);
-    };
-    let device = match known.filter(|_| device_id.is_some()) {
-        Some(device) => device,
-        None => devices::create(&mut tx, user_id).await?,
-    };
-    let signed = session::issue(&mut tx, user_id, username, device).await?;
-    tx.commit().await?;
-    Ok(signed)
-}
+use crate::totp;
+use uuid::Uuid;
 
 /// Wrong tries before a lock starts. Each further one doubles the wait, from one
 /// minute up to an hour.
@@ -96,7 +57,7 @@ pub(super) async fn authenticate(
     let secret = keys
         .open_totp(username, &user.totp_secret)
         .ok_or(AuthError::Internal)?;
-    let unused_step = crypto::totp_step(&secret, totp_code)
+    let unused_step = totp::verified_step(&secret, totp_code)
         .filter(|step| password_ok && *step > user.last_totp_step);
 
     let Some(step) = unused_step else {

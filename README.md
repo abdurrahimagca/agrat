@@ -84,10 +84,16 @@ when adding a new schema shape. Axum handlers own extraction, HTTP errors,
 headers and cookies. A session-protected operation declares security in OpenAPI
 and takes a `Session` extractor. The contract tests check anonymous access.
 
-Keep each feature's public interface in its `mod.rs`. In `auth`, `api/` handles
-HTTP, `service/` owns business operations and transactions, and `repository/`
-contains SQLx queries. Other features use the public interface. The application
-merges routers in `lib.rs` and shares dependencies through `AppState`.
+The server runs as one process. Each feature exposes a small interface through
+`mod.rs`. The application merges routers in `lib.rs` and shares dependencies
+through `AppState`.
+
+Within `auth/`, start in the relevant workflow directory (`signup/`, `signin/`,
+`recovery/`, `invite/`, `enrollment/` or `session/`). The workflow owns its
+transaction. Its `api.rs`, when present, handles HTTP. Signup and recovery
+share authenticator enrollment. Sign-in and kit rotation share credential
+checks. The application-wide `totp` module handles secrets and code verification.
+Auth owns account-specific rules including replay prevention and lockouts.
 
 ### Changing queries
 

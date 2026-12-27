@@ -30,10 +30,3 @@ fn totp_secrets_open_only_for_their_account() {
     assert!(keys.open_totp(ACCOUNT, &sealed).is_none());
     assert!(keys.open_totp(ACCOUNT, b"short").is_none());
 }
-
-#[test]
-fn totp_matches_rfc_6238() {
-    // The RFC lists eight digits, 94287082. Six-digit codes are the last six.
-    let code = totp(b"12345678901234567890").unwrap().generate(59);
-    assert_eq!(code.to_string(), "287082");
-}

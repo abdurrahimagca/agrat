@@ -1,5 +1,3 @@
-use std::time::{SystemTime, UNIX_EPOCH};
-
 use chacha20poly1305::{
     XChaCha20Poly1305, XNonce,
     aead::{Aead, KeyInit, Payload},
@@ -8,7 +6,6 @@ use data_encoding::HEXLOWER;
 use hmac::{Hmac, Mac};
 use serde::{Deserialize, Deserializer, de::Error};
 use sha2::{Digest, Sha256};
-use totp_rs::{Builder, Totp};
 
 const NONCE_LEN: usize = 24;
 
@@ -124,18 +121,6 @@ pub fn new_token() -> String {
 /// For random tokens only. Anything a person chose needs a slow hash.
 pub fn hash(token: &str) -> Vec<u8> {
     Sha256::digest(token.as_bytes()).to_vec()
-}
-
-/// SHA-1, six digits and 30 seconds, because authenticator apps often ignore
-/// other settings. Codes from one step either side are accepted.
-fn totp(secret: &[u8]) -> Option<Totp> {
-    Builder::new().with_secret(secret).build().ok()
-}
-
-/// The time step the code belongs to, or `None` if it's wrong.
-pub fn totp_step(secret: &[u8], code: &str) -> Option<i64> {
-    let now = SystemTime::now().duration_since(UNIX_EPOCH).ok()?.as_secs();
-    totp(secret)?.check(code, now)?.try_into().ok()
 }
 
 #[cfg(test)]

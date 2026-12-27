@@ -7,11 +7,17 @@
 //!
 //! Recovery replaces credentials and sessions only after TOTP enrollment.
 mod api;
+mod credentials;
 mod crypto;
+mod enrollment;
 mod error;
-mod model;
+mod invite;
+mod recovery;
 mod repository;
-mod service;
+mod session;
+mod signin;
+mod signup;
+mod username;
 
 mod contract {
     use super::crypto::LoginKey;
@@ -20,5 +26,5 @@ mod contract {
 
 pub(crate) use api::router;
 pub use crypto::AuthKeys;
-pub use model::Session;
-pub use service::invite::create_invite;
+pub use invite::create_invite;
+pub use session::Session;

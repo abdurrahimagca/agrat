@@ -175,7 +175,9 @@ async function syncDevices(
   await tools(a, 1440).field('Note text').fill('Acknowledgement lost')
   assert.equal((await committed).status(), 204)
   await a.getByText('Sync failed · Retry').waitFor()
+  const sessionCheck = a.waitForResponse(response => response.url().endsWith('/auth/session'))
   await a.reload()
+  assert.equal((await sessionCheck).status(), 200)
   await unlock(a, account.password)
   await synced(a)
   assert.equal(await a.getByRole('link', { name: /conflict copy/ }).count(), 0)
@@ -446,6 +448,11 @@ async function settings(page: Page, width: number, account: { username: string, 
 const browser = await chromium.launch({ channel: 'chromium' })
 try {
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, colorScheme: 'dark' })
+  // Exercise remembered sessions and encrypted sync without newer signal helpers.
+  await context.addInitScript(() => {
+    Object.defineProperty(AbortSignal, 'any', { value: undefined })
+    Object.defineProperty(AbortSignal, 'timeout', { value: undefined })
+  })
   const phone = await browser.newContext({ viewport: { width: 320, height: 640 }, colorScheme: 'light' })
   const small = await phone.newPage()
   const desktop = await context.newPage()

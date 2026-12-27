@@ -1,3 +1,4 @@
+import { withTimeout } from "../request";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   currentSession,
@@ -10,10 +11,9 @@ import { forget, openAccount, remember, remembered } from "./device";
 
 async function checkSession(signal: AbortSignal) {
   try {
-    const request = remembered()
-      ? AbortSignal.any([signal, AbortSignal.timeout(5000)])
-      : signal;
-    const { data } = await currentSession({ signal: request });
+    const { data } = remembered()
+      ? await withTimeout(signal, 5000, currentSession)
+      : await currentSession({ signal });
     return { ...data, offline: false };
   } catch (error) {
     if (signal.aborted) throw error;

@@ -1,6 +1,6 @@
 import { base64, bytes } from "./encoding";
 import { count, downloadParts, uploadParts } from "./attachment";
-import { maxTransfer, timeoutFor, type RequestOptions } from "./timeout";
+import { maxTransfer, transferRequest } from "./timeout";
 import {
   listSyncFiles,
   readSyncFile,
@@ -75,7 +75,7 @@ async function unpack(
   account: OpenAccount,
   expected: SyncHead,
   file: SyncFile,
-  options: RequestOptions,
+  signal: AbortSignal,
 ): Promise<Row> {
   const { head } = file;
   if (
@@ -137,7 +137,7 @@ async function unpack(
   };
   if (entry.kind === "attachment") {
     row.chunks = count(entry.size);
-    await downloadParts(account, row, entry.size, options);
+    await downloadParts(account, row, entry.size, signal);
   }
   return row;
 }
@@ -149,16 +149,10 @@ export async function syncFiles(
   changed: (id: string, copy: boolean) => void,
 ) {
   const scope = { owner: account.owner, account_key_version: account.version };
-  const options: RequestOptions = (transfer) => ({
-    signal: AbortSignal.any([
-      signal,
-      AbortSignal.timeout(timeoutFor(transfer)),
-    ]),
-  });
   const local = new Map(
     (await records(account.owner)).map((row) => [row.id, row]),
   );
-  const { data } = await listSyncFiles(scope, options());
+  const { data } = await transferRequest(signal, listSyncFiles, scope);
   const heads = new Map(data.map((head) => [head.id, head]));
   let retry = false;
   let failure: unknown;
@@ -186,11 +180,13 @@ export async function syncFiles(
       return;
     }
     if (remote && row?.base?.revision !== remote.revision) {
-      const result = await readSyncFile(
+      const result = await transferRequest(
+        signal,
+        readSyncFile,
         { account: scope, id },
-        options(maxTransfer),
+        maxTransfer,
       );
-      const incoming = await unpack(account, remote, result.data, options);
+      const incoming = await unpack(account, remote, result.data, signal);
       let copy: Row | undefined;
       if (row && row.revision !== row.base?.revision) {
         using key = await openFileKey(row.id, account, row.locked);
@@ -227,15 +223,17 @@ export async function syncFiles(
       retry = true;
       return;
     }
-    if (row.chunks) await uploadParts(account, row, options);
-    await writeSyncFile(
+    if (row.chunks) await uploadParts(account, row, signal);
+    await transferRequest(
+      signal,
+      writeSyncFile,
       {
         account: scope,
         chunks: row.chunks,
         previous: row.base?.revision,
         file,
       },
-      options(file.payload.length),
+      file.payload.length,
     );
     await acknowledge(row, file.head);
   }

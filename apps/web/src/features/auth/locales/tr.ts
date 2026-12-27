@@ -2,6 +2,9 @@ import type { Translation } from "@/i18n/translation";
 import type en from "./en";
 
 export default {
+  lock: "Kilitle",
+  unlock: "Kilidi aç",
+  unlockFiles: "Dosyaların kilidini aç",
   signIn: "Giriş yap",
   signOut: "Çıkış yap",
   createAccount: "Hesap oluştur",

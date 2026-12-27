@@ -19,9 +19,12 @@ export function Sidebar({ library, showNew, onLeave, close }: Props) {
   return <aside>
     <header>
       <Home onClick={onLeave} />
-      <IconButton icon="plus" label={t('files:new')} onClick={showNew} />
+      <IconButton icon="plus" disabled={library.state !== 'ready'} label={t('files:new')} onClick={showNew} />
     </header>
     <FileTree library={library} onOpen={onLeave} />
+    <button className="sync meta" type="button" title={t('files:syncNow')} onClick={library.sync.manual}>
+      {t(`files:${library.sync.status}`)}
+    </button>
     <footer>
       <SpaceMenu onLeave={onLeave} />
       <IconButton icon="sidebar" label={t('closeSidebar')} onClick={close} />

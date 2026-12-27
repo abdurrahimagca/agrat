@@ -8,3 +8,4 @@ target/
 *.local
 /.sqlx/
 /packages/api-client/index.ts
+/apps/web/src/generated/files/

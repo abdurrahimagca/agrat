@@ -1,3 +1,4 @@
+import { withTimeout } from "../request";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   currentSession,
@@ -6,53 +7,67 @@ import {
   useLogout,
 } from "@agrat/api-client";
 import { Problem } from "@/i18n/problem";
+import { forget, openAccount, remember, remembered } from "./device";
 
-// The account key, still locked, so opening it needs the password.
-const storageKey = "agrat-locked-key";
-
-export const keepLockedKey = (key: string) =>
-  localStorage.setItem(storageKey, key);
-
-/** For actions that lock the account key again. */
-export function lockedKey() {
-  const key = localStorage.getItem(storageKey);
-  if (!key) throw new Problem("auth:signInAgain");
-  return key;
+async function checkSession(signal: AbortSignal) {
+  try {
+    const { data } = remembered()
+      ? await withTimeout(signal, 5000, currentSession)
+      : await currentSession({ signal });
+    return { ...data, offline: false };
+  } catch (error) {
+    if (signal.aborted) throw error;
+    const status = (error as { status?: number }).status;
+    if (status === 401) {
+      forget();
+      return null;
+    }
+    const local = remembered();
+    if (
+      local &&
+      (error instanceof TypeError ||
+        (error instanceof DOMException && error.name === "TimeoutError") ||
+        (status && status >= 500))
+    )
+      return { ...local, offline: true };
+    throw error;
+  }
 }
 
-const unlessSignedOut = (error: Error & { status?: number }) => {
-  if (error.status !== 401) throw error;
-  return null;
-};
-
-/** Who is signed in, or null. */
 export function useSession() {
   const client = useQueryClient();
-  // The one query with its own function. Being signed out is an answer, not an error. React Query drops errors when it
-  // checks again, which would close a half-finished signup on switching windows.
+  const queryKey: readonly unknown[] = getCurrentSessionQueryKey();
   const session = useQuery({
-    queryKey: getCurrentSessionQueryKey(),
-    queryFn: () => currentSession().then(({ data }) => data, unlessSignedOut),
+    queryKey,
+    queryFn: ({ signal }) => checkSession(signal),
     retry: false,
-    // Every screen asks, but only coming back to the window should check again.
     staleTime: 60_000,
+    networkMode: "always",
+    refetchOnReconnect: "always",
   });
 
   return {
     ...session,
-    /** After the API signed this browser in. */
-    async signedIn({ locked_account_key }: SignedIn) {
-      keepLockedKey(locked_account_key);
-      // Nothing from the account before may show up in this one.
-      const [current] = getCurrentSessionQueryKey();
-      client.removeQueries({ predicate: (q) => q.queryKey[0] !== current });
-      const { data } = await session.refetch({ throwOnError: true });
-      if (!data) throw new Problem("auth:cookieBlocked");
+    async signedIn(signed: SignedIn, key: CryptoKey) {
+      await client.cancelQueries({ queryKey });
+      const { data } = await currentSession().catch(() => {
+        throw new Problem("auth:cookieBlocked");
+      });
+      if (
+        data.session_id !== signed.session_id ||
+        data.account_key_version !== signed.account_key_version
+      )
+        throw new Problem("auth:signInAgain");
+      remember(data, signed);
+      openAccount(data, key);
+      client.removeQueries({ predicate: (q) => q.queryKey[0] !== queryKey[0] });
+      client.setQueryData(queryKey, { ...data, offline: false });
     },
-    /** After the session ended here. */
     async signedOut() {
-      localStorage.removeItem(storageKey);
-      await session.refetch({ throwOnError: true });
+      forget();
+      await client.cancelQueries({ queryKey });
+      client.setQueryData(queryKey, null);
+      client.removeQueries({ predicate: (q) => q.queryKey[0] !== queryKey[0] });
     },
   };
 }
@@ -62,7 +77,6 @@ export function useSignOut() {
   return useLogout({
     mutation: {
       onSettled: async (_, error) => {
-        // It may have ended already, for example from another device.
         if (!error || error.status === 401) await signedOut();
       },
     },

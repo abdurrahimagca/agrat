@@ -15,14 +15,22 @@ Run these commands at the repository root.
 
 ```sh
 bun install --frozen-lockfile
+rustup target add wasm32-unknown-unknown
+cargo install wasm-bindgen-cli --version 0.2.131 --locked
+bun files:build
 bun run dev
 ```
+
+Run `bun files:build` again after changing `crates/files`. It generates the
+browser module and types used by `bun run check` and `bun run test`.
 
 Vite serves the app on port 5173 and passes API requests to the Rust API on port 3000,
 which has to be running to sign in. Set `API_URL` if it's elsewhere. Create an account
 with a code from `bun api:invite`.
-The files are samples. New notes and folders disappear on refresh.
-Draw previews the canvas layout. Editing, drawing strokes and uploads are still pending.
+The starter files are read-only samples. New folders and plain-text notes
+are encrypted in IndexedDB and sync through Postgres. Choose **New → Upload**
+to add a file up to 32 MiB. The app stores encrypted chunks in S3.
+Drawing strokes are still pending.
 
 The app is in `apps/web/src`:
 
@@ -37,8 +45,7 @@ The app is in `apps/web/src`:
 
 Routing uses TanStack Router. Signup and recovery keep their steps inside one page, because what
 they hold is secret and must stay out of the URL. TanStack Query holds what the server says,
-including who is signed in. The locked account key stays in the browser's `localStorage`, see
-`features/auth/session.ts`.
+including who is signed in. See `features/auth/device.ts` for local unlock.
 Axum serves `index.html` for every path that isn't a file or part of the API.
 
 To serve the built app and API on one origin, run `bun run build` then `bun api:dev`.
@@ -48,7 +55,101 @@ Rebuild after changing the frontend.
 With that server running, install Chromium once with `cd apps/web && bunx playwright install chromium`
 and run `bun run smoke` from that directory. Set `WEB_URL` for a different origin
 and `SCREENSHOTS` to a folder to save a picture of each account screen. It creates accounts
-in the local database and waits for a new authenticator code, so it takes about a minute.
+in the local database and waits for a new authenticator code, so it takes a few minutes.
+
+## Offline use
+
+Use the production build on HTTPS or localhost. Open it once online and sign in.
+After the service worker finishes installing, the app can start offline at the
+same origin, including on a note URL. The development server skips this cache.
+The service worker only caches the static app, fonts and WebAssembly.
+
+Use **Personal → Lock** or reload to drop the open keys. Enter the account
+password to reopen the library on this browser. The password works offline
+because the browser stores a locked account key, username, user ID, session ID
+and key version in localStorage. Someone who copies that data can try password
+guesses offline. An offline browser cannot learn of a remote sign-out or
+password change until it reconnects.
+
+Sign-out clears the local unlock information. A new online sign-in to the same
+account restores access to the encrypted files on that browser. Account deletion
+also removes that account's local files on the current browser. Other browsers
+may still have copies.
+
+Each new note or folder has a random file key. IndexedDB stores encrypted
+metadata (including name, type and parent), encrypted text, the wrapped key,
+the key version, owner and file IDs and a revision ID. An edit from a stale
+tab merges with the newer save instead of overwriting it. The app saves each change as a
+whole plain-text note encrypted on the device.
+
+## Encrypted sync
+
+Open the library on another browser and sign in to the same account. The
+sidebar shows sync status. Click it to sync immediately. Each save commits
+locally first. The unlocked library checks for changes on startup, after a
+pause in typing, on focus, on reconnect and every 15 seconds while idle.
+Wait for **Synced** before clearing site data or switching devices. Offline
+edits survive a reload, lock or sign-out on the same browser. Only the local
+copy exists until a successful upload. Sync keeps the latest snapshot and
+does not provide version history or backups.
+
+The browser uses session-protected endpoints. The service
+worker never caches their responses.
+
+- POST `/sync/list` returns file IDs, revision UUIDs and generations.
+- POST `/sync/read` returns a wrapped key and encrypted snapshot.
+- POST `/sync/write` checks the account key version and previous revision
+  before replacing the snapshot. New files start at generation 1. Retrying
+  the current revision leaves it unchanged.
+
+The snapshot is a UTF-8 JSON object with `id`, `revision`, `generation`,
+`entry` (name, kind and parent) and `text`. The device seals it as content
+record 1 with the file key. The API receives Base64 for the wrapped key
+and encrypted snapshot. Postgres stores the decoded bytes. The server sees
+account and file IDs, revision identifiers, key versions, generations, sizes
+and timing. The maximum encrypted snapshot size is 4 MiB. Larger edits stay
+local and show a sync error.
+
+Each browser remembers the last acknowledged revision and any upload still
+awaiting acknowledgement. A stale write triggers another comparison. If both
+devices changed the same note, the browser imports the two encrypted
+snapshots into Loro after decrypting them locally. Notes use one Loro text
+named `body`. The first edit migrates older plain text, using the old revision
+as the shared origin. The encrypted JSON contains that origin and the Base64
+Loro snapshot alongside the current text. The history in the snapshot can
+include previously deleted text. Each sync transfers a full snapshot, so
+the 4 MiB limit applies to the entire encoded document.
+
+Shared histories merge automatically. When histories are incompatible the
+receiver preserves a separate conflict copy. An open editor follows the same
+rules when a sync or another tab changes its note. The editor supports plain text only.
+
+### Uploaded files
+
+Files are immutable. Download a copy to edit in another application. PDF
+preview uses the browser PDF viewer. PNG, JPEG, GIF, WebP, AVIF and plain
+text open in the app. Other formats have a download link.
+
+The browser encrypts chunks of up to 1 MiB as content records starting at
+index 2. Even an empty file has one authenticated chunk. File size, name,
+MIME type and folder are in the encrypted snapshot. The API sees the chunk
+count and ciphertext sizes. Each device downloads the full file to support
+offline viewing. The current limit is 32 chunks per file.
+
+- POST `/sync/progress` returns the next chunk index.
+- POST `/sync/upload` appends one encrypted chunk to a server-assigned S3
+  path. After all chunks arrive, `/sync/write` publishes the snapshot.
+- POST `/sync/download` reads a published chunk. The browser verifies every
+  chunk before adding the file to its library.
+
+Account deletion attempts S3 cleanup in the background. There is no durable
+cleanup queue yet. Failed cleanup and abandoned transfers can leave encrypted
+objects behind.
+
+Clients check the encrypted revision against the advertised revision, and
+reject missing or older known generations. This cannot detect a server
+withholding changes the device has never seen. File deletion, shared spaces
+and key rotation will need additional protocol support.
 
 ## Rust API
 
@@ -185,7 +286,8 @@ used to guess passwords. Someone with the secret too could still guess a weak pa
 Signing in returns the first and starting a recovery the second. Recovery locks the
 same key again with the new credentials, and replacing the kit changes only its copy.
 `apps/web/src/features/keys/account.ts` does this for the web app. Losing the password and either
-the kit or its answer means losing the key. File encryption will use this key and isn't built yet.
+the kit or its answer means losing the key. The [file encryption library](crates/files/README.md) uses this key.
+See [Offline use](#offline-use) for the browser storage model.
 
 `AUTH_SECRET` is 64 lowercase hex characters, for example from `openssl rand -hex 32`.
 Locally the startup script generates it in `apps/api/.env.auth-secret`. In production,
@@ -200,14 +302,9 @@ For another provider, set `S3_ENDPOINT` to the HTTPS origin without a bucket
 or path, `S3_REGION` to the signing region, and `S3_BUCKET`
 to a private, pre-created bucket. Supply `S3_ACCESS_KEY_ID` and `S3_SECRET_ACCESS_KEY`
 as server secrets scoped to read, write and delete objects in that bucket.
-The provider must support path-style requests. For browser transfers, allow
-GET and PUT from the app origin in the bucket CORS policy.
-
-The storage module signs five-minute PUT and GET URLs for encrypted chunks.
-Retries use the same upload UUID and chunk index. A PUT link permits replacement
-until it expires. Keep URLs out of logs. No HTTP route issues links yet.
-Before exposing them, check authentication and ownership and enforce upload
-finalization. The readiness probe only checks Postgres.
+The provider must support path-style requests. The API proxies encrypted
+chunks over the same origin. Browser clients need no bucket credentials or
+CORS policy. The readiness probe only checks Postgres.
 
 ## License
 

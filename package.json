@@ -5,6 +5,7 @@
   "workspaces": ["apps/*", "packages/*"],
   "scripts": {
     "postinstall": "bun run api:client",
+    "files:build": "bun apps/web/build-files.ts",
     "api:client": "bun run --filter @agrat/api-client generate",
     "api:prepare": "bun apps/api/local.ts prepare",
     "api:dev": "bun apps/api/local.ts dev",

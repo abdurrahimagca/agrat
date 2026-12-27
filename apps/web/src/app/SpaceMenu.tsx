@@ -4,6 +4,7 @@ import { Alert } from '@/components/Alert'
 import { Button } from '@/components/Button'
 import { Icon } from '@/components/Icon'
 import { Menu, MenuItem, MenuLink } from '@/components/Menu'
+import { lock } from '@/features/auth/device'
 import { useSession, useSignOut } from '@/features/auth/session'
 
 export function SpaceMenu({ onLeave }: { onLeave: () => void }) {
@@ -12,10 +13,11 @@ export function SpaceMenu({ onLeave }: { onLeave: () => void }) {
   const signOut = useSignOut()
   return <Menu title={session?.username}
     trigger={<Button className="space" aria-label={t('spaceMenu')}>{t('space')}<Icon small name="down" /></Button>}>
-    <MenuLink icon="settings" link={<Link to="/settings" />} onClick={onLeave}>{t('settings')}</MenuLink>
-    <MenuItem icon="signOut" keepOpen disabled={signOut.isPending} onClick={() => signOut.mutate()}>
+    <MenuItem icon="lock" onClick={lock}>{t('auth:lock')}</MenuItem>
+    {!session?.offline && <MenuLink icon="settings" link={<Link to="/settings" />} onClick={onLeave}>{t('settings')}</MenuLink>}
+    {!session?.offline && <MenuItem icon="signOut" keepOpen disabled={signOut.isPending} onClick={() => signOut.mutate()}>
       {t('auth:signOut')}
-    </MenuItem>
+    </MenuItem>}
     {signOut.isError && <Alert>{t('auth:signOutFailed')}</Alert>}
   </Menu>
 }

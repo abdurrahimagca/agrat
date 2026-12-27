@@ -4,6 +4,8 @@ pub enum AuthError {
     NotFound,
     InvalidInput,
     UsernameTaken,
+    RevisionConflict,
+    StaleKey,
     TooManyAttempts {
         retry_after_seconds: i64,
     },

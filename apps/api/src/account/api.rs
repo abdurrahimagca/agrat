@@ -25,8 +25,9 @@ pub(crate) async fn delete_account(
     session: Session,
     State(db): State<PgPool>,
     State(keys): State<AuthKeys>,
+    State(storage): State<crate::storage::Storage>,
     Json(request): Json<DeleteAccountRequest>,
 ) -> Result<(StatusCode, HeaderMap), AuthError> {
-    super::delete(&db, &keys, &session, request).await?;
+    super::delete(&db, &storage, &keys, &session, request).await?;
     Ok((StatusCode::NO_CONTENT, session::expired_cookies()))
 }

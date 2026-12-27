@@ -1,17 +1,18 @@
 //! Password and TOTP checks shared by sign-in and recovery kit rotation.
-use super::{
+use crate::{
+    Tx,
     crypto::{AuthKeys, LoginKey, Purpose},
+    device,
     error::AuthError,
-    repository::{Tx, devices, users},
+    user,
 };
-use crate::totp;
 use uuid::Uuid;
 
 /// Wrong tries before a lock starts. Each further one doubles the wait, from one
 /// minute up to an hour.
 const FREE_TRIES: i32 = 5;
 
-pub(super) struct Authenticated {
+pub(crate) struct Authenticated {
     pub user_id: Uuid,
     /// The device passed in, if it really is one of this user's.
     pub device_id: Option<Uuid>,
@@ -21,7 +22,7 @@ pub(super) struct Authenticated {
 /// account. Neither lock affects the other, so strangers can't lock out the owner.
 ///
 /// None means a failed attempt was recorded. The caller must commit it.
-pub(super) async fn authenticate(
+pub(crate) async fn authenticate(
     tx: &mut Tx,
     keys: &AuthKeys,
     username: &str,
@@ -29,11 +30,11 @@ pub(super) async fn authenticate(
     totp_code: &str,
     device_id: Option<Uuid>,
 ) -> Result<Option<Authenticated>, AuthError> {
-    let user = users::lock(tx, username)
+    let user = user::lock(tx, username)
         .await?
         .ok_or(AuthError::Unauthorized)?;
     let device = match device_id {
-        Some(id) => devices::lock(tx, user.id, id)
+        Some(id) => device::lock(tx, user.id, id)
             .await?
             .map(|tries| (id, tries)),
         None => None,
@@ -57,21 +58,21 @@ pub(super) async fn authenticate(
     let secret = keys
         .open_totp(username, &user.totp_secret)
         .ok_or(AuthError::Internal)?;
-    let unused_step = totp::verified_step(&secret, totp_code)
+    let unused_step = agrat_totp::verified_step(&secret, totp_code)
         .filter(|step| password_ok && *step > user.last_totp_step);
 
     let Some(step) = unused_step else {
         let lock = lock_minutes(failed + 1);
         match device_id {
-            Some(id) => devices::record_failed_login(tx, id, lock).await?,
-            None => users::record_failed_login(tx, user.id, lock).await?,
+            Some(id) => device::record_failed_login(tx, id, lock).await?,
+            None => user::record_failed_login(tx, user.id, lock).await?,
         }
         return Ok(None);
     };
-    users::record_code(tx, user.id, step).await?;
+    user::record_code(tx, user.id, step).await?;
     match device_id {
-        Some(id) => devices::record_login(tx, id).await?,
-        None => users::clear_failed_logins(tx, user.id).await?,
+        Some(id) => device::record_login(tx, id).await?,
+        None => user::clear_failed_logins(tx, user.id).await?,
     }
     Ok(Some(Authenticated {
         user_id: user.id,

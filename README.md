@@ -63,7 +63,7 @@ bun api:test
 ### Changing the API
 
 Edit [the OpenAPI 3.1 contract](packages/api-spec/openapi.json) first. The first
-operation tag selects the Rust feature and `operationId` names its Axum handler.
+operation tag selects a route group and `operationId` names its Axum handler.
 Cargo generates feature-local routers and Serde types in its build directory.
 Orval reads the same file during `bun install`, including in CI. After editing
 the contract, refresh the ignored TypeScript client and check both sides.
@@ -84,21 +84,26 @@ when adding a new schema shape. Axum handlers own extraction, HTTP errors,
 headers and cookies. A session-protected operation declares security in OpenAPI
 and takes a `Session` extractor. The contract tests check anonymous access.
 
-The server runs as one process. Each feature exposes a small interface through
-`mod.rs`. The application merges routers in `lib.rs` and shares dependencies
-through `AppState`.
+### Rust modules
 
-Within `auth/`, start in the relevant workflow directory (`signup/`, `signin/`,
-`recovery/`, `invite/`, `enrollment/` or `session/`). The workflow owns its
-transaction. Its `api.rs`, when present, handles HTTP. Signup and recovery
-share authenticator enrollment. Sign-in and kit rotation share credential
-checks. The application-wide `totp` module handles secrets and code verification.
-Auth owns account-specific rules including replay prevention and lockouts.
+The API runs as one process. Workflows such as `signup/`, `signin/` and
+`recovery/` sit beside `user/`, `device/`, `invite/`, `enrollment/`, `session/`
+and `auth/` in `apps/api/src`. Each module exposes its operations through
+`mod.rs` and keeps its repository private.
+The initiating workflow passes a transaction to the operations it calls.
+For example, sign-in checks credentials with `auth`, resolves a device and
+issues a session before committing. The `/auth` HTTP routes stay grouped
+together in `api/` regardless of which module handles each request.
+
+Reusable Rust libraries live in `crates/`. The `agrat-totp` crate generates
+authenticator secrets and verifies time-based codes. Account-specific policies
+such as replay prevention and lockouts stay in the API. Run
+`cargo test -p agrat-totp` independently of Postgres or API preparation.
 
 ### Changing queries
 
-Keep each application query in a single SQL file. Auth queries live in
-`apps/api/src/auth/repository/sql/<entity>/`. Rust calls them with SQLx's
+Keep each application query in a single SQL file. Each module owns its queries in
+`apps/api/src/<module>/sql/`. Its private `repository.rs` uses SQLx's
 checked `query_file!`, `query_file_as!` and `query_file_scalar!` macros.
 
 Run `bun api:prepare` on a fresh checkout and after query or migration changes.

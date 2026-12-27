@@ -16,6 +16,7 @@ dependencies = [
 name = "agrat-api"
 version = "0.1.0"
 dependencies = [
+ "agrat-totp",
  "axum",
  "chacha20poly1305",
  "data-encoding",
@@ -32,6 +33,15 @@ dependencies = [
  "tower",
  "tower-http",
  "uuid",
+]
+
+[[package]]
+name = "agrat-totp"
+version = "0.1.0"
+dependencies = [
+ "data-encoding",
+ "getrandom 0.4.4",
+ "totp-rs",
 ]
 
 [[package]]

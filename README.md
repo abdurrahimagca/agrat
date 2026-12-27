@@ -27,16 +27,19 @@ browser module and types used by `bun run check` and `bun run test`.
 Vite serves the app on port 5173 and passes API requests to the Rust API on port 3000,
 which has to be running to sign in. Set `API_URL` if it's elsewhere. Create an account
 with a code from `bun api:invite`.
-Inbox and Library are always there. New folders and plain-text notes
+Inbox and Library are always there. New folders and notes
 are encrypted in IndexedDB and sync through Postgres. Choose **New → Upload**
 to add a file up to 32 MiB. The app stores encrypted chunks in S3.
 Rename, move or delete a file from its menu in the sidebar.
+Notes have headings, lists, to-dos, dividers, bold, italic, code and highlights. Use the
+**+** menu, the toolbar on selected text, or type `#`, `##`, `-`, `1.`, `[]` or `---`.
+Tables, images and quotes from files are still pending.
 Drawing strokes are still pending.
 
 The app is in `apps/web/src`:
 
 - `app` has the pages (`router.tsx`), the sidebar and the styles every screen shares.
-- `features` has a folder for each part: `auth`, `settings`, `files` and `keys`. Its screens,
+- `features` has a folder for each part: `auth`, `settings`, `files`, `notes` and `keys`. Its screens,
   logic, styles, texts and tests are all in there.
 - `components` are the shared ones, built on [Base UI](https://base-ui.com) and styled with
   the design tokens. `Icon.tsx` is the only file that imports [Hugeicons](https://hugeicons.com).
@@ -81,7 +84,7 @@ Each new note or folder has a random file key. IndexedDB stores encrypted
 metadata (including name, type and parent), encrypted text, the wrapped key,
 the key version, owner and file IDs and a revision ID. An edit from a stale
 tab merges with the newer save instead of overwriting it. The app saves each change as a
-whole plain-text note encrypted on the device.
+whole note encrypted on the device.
 
 ## Encrypted sync
 
@@ -123,7 +126,15 @@ the 4 MiB limit applies to the entire encoded document.
 
 Shared histories merge automatically. When histories are incompatible the
 receiver preserves a separate conflict copy. An open editor follows the same
-rules when a sync or another tab changes its note. The editor supports plain text only.
+rules when a sync or another tab changes its note.
+
+A note is a list of lines. Each ends in a line break, and that character holds what the line is:
+`kind`, `indent` and `checked`. Bold, italic, code and highlight mark a range of the text. So
+`text` stays readable on its own, and changing a line into a heading never moves its text.
+ProseMirror shows the lines, and `features/notes/flat.ts` turns them into the Loro text and back.
+Undo comes from Loro, and only takes back edits made on this device. Pages are only a matter of
+display: `features/notes/pages.ts` moves the rows that don't fit to the next page, so the same
+note has other page breaks on a phone.
 
 ### Renaming, moving and deleting
 

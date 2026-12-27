@@ -89,7 +89,8 @@ async function sync() {
 
 async function edit(id: string, text: string) {
   const note = await openNote(account, id);
-  const result = await note.save(text);
+  note.doc.getText("body").update(text);
+  const result = await note.save();
   note.close();
   return result;
 }
@@ -222,14 +223,15 @@ test("a new note can be renamed while it's open", async () => {
   const { id } = await createEntry(account, note);
   const open = await openNote(account, id);
   await changeEntry(account, id, { name: "Renamed" });
-  expect(await open.save("typed")).toBe("saved");
+  open.doc.getText("body").update("typed");
+  expect(await open.save()).toBe("saved");
   await deleteEntries(account.owner, [id]);
-  expect(await open.save("typed more")).toBe("deleted");
-  await open.saveCopy("typed more");
+  open.doc.getText("body").update("typed more");
+  expect(await open.save()).toBe("deleted");
+  await open.saveCopy("Renamed", "kept");
   open.close();
-  // Named as it was when it was opened.
   expect(await files()).toEqual([
-    { name: "Note", parent: "inbox", text: "typed more" },
+    { name: "Renamed", parent: "inbox", text: "typed more" },
   ]);
 });
 

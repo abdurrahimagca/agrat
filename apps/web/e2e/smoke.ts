@@ -60,6 +60,63 @@ function tools(page: Page, width: number) {
   return { click, choose, enterCode, field, secret, screen, alert, signOut, home }
 }
 
+/** The lines of the open note, like "bullet 1: text", with bold as **text**. */
+const lines = (page: Page) => page.locator('.note-text > :not(.page-break)').evaluateAll(all => all.map(line => {
+  const { kind, indent, checked } = (line as HTMLElement).dataset
+  const copy = line.cloneNode(true) as HTMLElement
+  copy.querySelectorAll('.page-break').forEach(gap => gap.remove())
+  copy.querySelectorAll('strong').forEach(bold => bold.replaceWith(`**${bold.textContent}**`))
+  return [kind, indent, checked && 'done'].filter(Boolean).join(' ') + ': ' + copy.textContent
+}))
+const plain = async (page: Page) => (await lines(page)).map(line => line.replace(/^text: /, '')).join('\n')
+const saved = (page: Page) => page.locator('article.note[aria-busy=false]').waitFor()
+
+/** Edits from elsewhere arrive a moment later. */
+async function until<T>(read: () => Promise<T>, expected: T) {
+  for (let left = 100; left; left--) {
+    if (JSON.stringify(await read()) === JSON.stringify(expected)) return
+    await setTimeout(100)
+  }
+  assert.deepEqual(await read(), expected)
+}
+const waitForText = (page: Page, text: string) => until(() => plain(page), text)
+
+const paste = (page: Page, type: string, data: string) => page.locator('.note-text').evaluate((text, [type, data]) => {
+  const clipboardData = new DataTransfer()
+  clipboardData.setData(type, data)
+  text.dispatchEvent(new ClipboardEvent('paste', { clipboardData, bubbles: true, cancelable: true }))
+}, [type, data])
+
+/** Every row of text is on a page, not in a margin or between two pages. */
+async function checkPages(page: Page, atLeast: number) {
+  const measure = () => page.locator('article.note').evaluate(note => {
+    const margin = parseFloat(getComputedStyle(note).paddingTop)
+    const sheets = [...note.querySelectorAll('.sheet')].map(sheet => sheet.getBoundingClientRect())
+    const texts = document.createTreeWalker(note.querySelector('.note-text')!, NodeFilter.SHOW_TEXT)
+    const rows: DOMRect[] = []
+    while (texts.nextNode()) {
+      const range = document.createRange()
+      range.selectNodeContents(texts.currentNode)
+      rows.push(...range.getClientRects())
+    }
+    // A row's box is a little taller than its letters.
+    const misplaced = rows.filter(row => !sheets.some(sheet =>
+      row.top >= sheet.top + margin - 3 && row.bottom <= sheet.bottom - margin + 3))
+    return { sheets: sheets.length, rows: rows.length, misplaced: misplaced.length }
+  })
+  // A new width is laid out in the next frame.
+  let result = await measure()
+  for (let left = 10; left && result.misplaced; left--) {
+    await setTimeout(100)
+    result = await measure()
+  }
+  const { sheets, rows, misplaced } = result
+  assert(sheets >= atLeast && rows > 0, `${sheets} pages, ${rows} rows`)
+  assert.equal(misplaced, 0)
+}
+const longText = Array.from({ length: 24 }, (_, i) =>
+  `${i} Bu iki dize karşıtlık kuruyor ama ikisini de reddediyor. Geriye nakarattaki tek istek kalıyor.`).join('\n')
+
 async function unlock(page: Page, password: string) {
   await page.getByLabel('Password', { exact: true }).fill(password)
   await page.getByRole('button', { name: 'Unlock', exact: true }).click()
@@ -77,7 +134,7 @@ async function offlineLibrary(page: Page, password: string) {
   await click('Create')
   const editor = field('Note text')
   await editor.fill(body)
-  await page.getByText('Saved on this device').waitFor()
+  await saved(page)
   const path = page.url()
   const state = JSON.stringify(await context.storageState({ indexedDB: true }))
   assert(!state.includes(title) && !state.includes(body))
@@ -90,28 +147,30 @@ async function offlineLibrary(page: Page, password: string) {
   assert.equal(await reopened.getByText(title).count(), 0)
   await unlock(reopened, password)
   const note = tools(reopened, 1440).field('Note text')
-  assert.equal(await note.inputValue(), body)
+  await waitForText(reopened, body)
   const second = await context.newPage()
   await second.goto(path)
   await unlock(second, password)
   const stale = tools(second, 1440).field('Note text')
-  assert.equal(await stale.inputValue(), body)
+  await waitForText(second, body)
   await note.focus()
-  await note.evaluate((element: HTMLTextAreaElement) => element.setSelectionRange(element.value.length, element.value.length))
+  await note.press('ControlOrMeta+a')
+  await note.press('ArrowRight')
   await note.pressSequentially(' offline')
-  await reopened.getByText('Saved on this device').waitFor()
+  await saved(reopened)
   // A stale tab merges with the newer save and keeps its caret after the typed text.
   await stale.focus()
-  await stale.evaluate((element: HTMLTextAreaElement) => element.setSelectionRange(0, 0))
+  await stale.press('ControlOrMeta+a')
+  await stale.press('ArrowLeft')
   await stale.pressSequentially('Tab two ')
   const merged = 'Tab two ' + body + ' offline'
-  await second.waitForFunction(value => document.querySelector('textarea')?.value === value, merged)
-  assert.equal(await stale.evaluate((element: HTMLTextAreaElement) => element.selectionStart), 'Tab two '.length)
-  await second.getByText('Saved on this device').waitFor()
+  await waitForText(second, merged)
+  assert.equal(await second.evaluate(() => getSelection()!.focusOffset), 'Tab two '.length)
+  await saved(second)
   await second.close()
   await reopened.reload()
   await unlock(reopened, password)
-  assert.equal(await note.inputValue(), merged)
+  await waitForText(reopened, merged)
   const menu = tools(reopened, 1440)
   await menu.click('Personal menu')
   await menu.choose('Lock')
@@ -147,20 +206,19 @@ async function syncDevices(
   await there.click('Sign in')
   await b.getByRole('link', { name: title, exact: true }).click()
   const note = there.field('Note text')
-  assert.equal(await note.inputValue(), body)
+  await waitForText(b, body)
   await b.context().setOffline(true)
   await note.fill(body + ' from B')
-  await b.getByText('Saved on this device').waitFor()
+  await saved(b)
   await tools(a, 1440).field('Note text').fill('from A ' + body)
-  await a.getByText('Saved on this device').waitFor()
+  await saved(a)
   await synced(a)
   await b.context().setOffline(false)
   const merged = 'from A ' + body + ' from B'
-  const waitForText = (page: Page) => page.waitForFunction(value => document.querySelector('textarea')?.value === value, merged)
-  await waitForText(b)
+  await waitForText(b, merged)
   await synced(b)
   await a.getByTitle('Sync now').click()
-  await waitForText(a)
+  await waitForText(a, merged)
   await synced(a)
   // Commit the upload but drop its response, then restart the sender.
   const committed = a.waitForResponse(response => response.url().endsWith('/sync/write'))
@@ -196,10 +254,10 @@ async function syncDevices(
   })
   await b.getByTitle('Sync now').click()
   await b.getByText('Sync failed · Retry').waitFor()
-  assert.equal(await note.inputValue(), merged)
+  await waitForText(b, merged)
   await b.getByTitle('Sync now').click()
   await synced(b)
-  await b.waitForFunction(() => document.querySelector('textarea')?.value === 'Acknowledgement lost')
+  await waitForText(b, 'Acknowledgement lost')
 
   // Two devices organize the same files.
   const here = tools(a, 1440)
@@ -235,7 +293,7 @@ async function syncDevices(
   // B hasn't seen that its note is deleted, and what it writes is kept.
   await b.context().setOffline(true)
   await note.fill('Written after the delete')
-  await b.getByText('Saved on this device').waitFor()
+  await saved(b)
   await here.click('Actions for Poems')
   await here.choose('Delete')
   await a.getByText('Delete “Poems” and everything in it (1)').waitFor()
@@ -248,11 +306,62 @@ async function syncDevices(
   await b.getByRole('button', { name: 'Poems', exact: true }).waitFor({ state: 'detached' })
   // Its folder is gone, so it's in the Inbox.
   await b.getByRole('link', { name: 'Renamed on B' }).click()
-  await b.waitForFunction(() => document.querySelector('textarea')?.value === 'Written after the delete')
+  await waitForText(b, 'Written after the delete')
   await synced(b)
   await pull(a)
   await a.getByRole('link', { name: 'Renamed on B' }).waitFor()
   console.log('Passed rename, move and delete on two devices')
+
+  // Formatting, typed and pasted, and merged between two devices.
+  await create('Note', 'Formatted')
+  const text = here.field('Note text')
+  await text.click()
+  await a.keyboard.type('# Plan\nFirst ')
+  await a.keyboard.press('ControlOrMeta+b')
+  await a.keyboard.type('bold')
+  await a.keyboard.press('ControlOrMeta+b')
+  await a.keyboard.type(' word\n- one\n')
+  await a.keyboard.press('Tab')
+  await a.keyboard.type('two\n\n\n[] task')
+  await text.getByRole('checkbox').check()
+  // The caret is still in the task.
+  await a.keyboard.type('s\n\n---')
+  const typed = ['heading: Plan', 'text: First **bold** word', 'bullet: one', 'bullet 1: two', 'task done: tasks', 'divider: ', 'text: ']
+  assert.deepEqual(await lines(a), typed)
+  // Longer than the pause that starts another undo step.
+  await setTimeout(600)
+  await paste(a, 'text/html', '<h1>Pasted</h1><ol><li>x</li></ol><table><tr><td>c</td><td>d</td></tr></table>')
+  const pasted = [...typed.slice(0, -1), 'heading: Pasted', 'number: x', 'text: c', 'text: d']
+  assert.deepEqual(await lines(a), pasted)
+  await a.keyboard.press('ControlOrMeta+z')
+  assert.deepEqual(await lines(a), typed)
+  await a.keyboard.press('ControlOrMeta+Shift+z')
+  assert.deepEqual(await lines(a), pasted)
+  await saved(a)
+  await synced(a)
+  await pull(b)
+  await b.getByRole('link', { name: 'Formatted', exact: true }).click()
+  await until(() => lines(b), pasted)
+  await b.context().setOffline(true)
+  await note.getByRole('checkbox').uncheck()
+  await saved(b)
+  await a.locator('.note-text strong').dblclick()
+  await here.click('Bold')
+  await saved(a)
+  await synced(a)
+  await b.context().setOffline(false)
+  const both = pasted.map(line => line.replace('task done', 'task').replaceAll('**', ''))
+  await until(() => lines(b), both)
+  await synced(b)
+  await pull(a)
+  await until(() => lines(a), both)
+  // Undo takes back this device's own change only.
+  await note.getByText('First bold word').click()
+  await b.keyboard.press('ControlOrMeta+z')
+  await until(() => lines(b), both.map(line => line.replace('task:', 'task done:')))
+  await saved(b)
+  await synced(b)
+  console.log('Passed the note editor on two devices')
 
   const original = Buffer.alloc(2 * 1024 * 1024 + 17, 0x6a)
   original.write('private attachment bytes')
@@ -550,14 +659,23 @@ try {
     await page.getByLabel('Name', { exact: true }).fill(name)
     await click('Create')
     await page.getByRole('heading', { name }).waitFor()
+    await page.getByRole('textbox', { name: 'Note text' }).click()
+    await paste(page, 'text/plain', longText)
+    assert.equal(await plain(page), longText)
+    await checkPages(page, 2)
+    await saved(page)
     if (width >= 900) await click('Close sidebar')
     await click('Open sidebar')
     await page.getByRole('link', { name, exact: true }).click()
     await page.reload()
     await unlock(page, personal.password)
     await page.getByRole('heading', { name }).waitFor()
+    await page.locator('.note-text').getByText('23 Bu iki dize').waitFor()
+    await checkPages(page, 2)
     await checkWidth(page)
+    if (shots) await page.screenshot({ path: `${shots}/${width}-Note.png` })
     await click('Draw')
+    await checkPages(page, 2)
     await click('More')
     await page.getByText('Connected', { exact: true }).waitFor()
     await choose('Rename')

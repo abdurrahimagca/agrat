@@ -6,8 +6,17 @@ export function snapshot(doc: LoroDoc) {
   return doc.export({ mode: "snapshot" });
 }
 
+/** Formatting of characters. */
+export const marks = ["bold", "italic", "code", "highlight"] as const;
+/** What a line is. The line break at its end carries it. */
+export const lineLabels = ["kind", "indent", "checked"] as const;
+
 export function documentFrom(bytes: Uint8Array, isSnapshot: boolean) {
   const doc = new LoroDoc();
+  doc.configTextStyle({
+    ...Object.fromEntries(marks.map((name) => [name, { expand: "after" }])),
+    ...Object.fromEntries(lineLabels.map((name) => [name, { expand: "none" }])),
+  });
   try {
     if (isSnapshot) doc.import(bytes);
     else if (bytes.length) {
@@ -16,7 +25,12 @@ export function documentFrom(bytes: Uint8Array, isSnapshot: boolean) {
       const seed = new LoroDoc();
       try {
         seed.setPeerId(1n);
-        seed.getText("body").insert(0, decode.decode(bytes));
+        const body = seed.getText("body");
+        const text = decode.decode(bytes);
+        body.insert(0, text);
+        // Every line of a note ends in a line break. If each device added its own with the
+        // first edit, merging them would leave another line.
+        if (!text.endsWith("\n")) body.insert(text.length, "\n");
         doc.import(snapshot(seed));
       } finally {
         seed.free();
@@ -45,21 +59,4 @@ export function mergeSnapshots(server: Uint8Array, local: Uint8Array) {
     before.free();
     doc.free();
   }
-}
-
-/** Where a caret at `offset` belongs once `from` has been merged into `to`. */
-export function moveCaret(from: LoroDoc, to: LoroDoc, offset: number) {
-  if (!offset) return 0;
-  // Follow the character before the caret, so text added after it stays after it.
-  const text = from.getText("body").toString();
-  const size = /[\uDC00-\uDFFF]/.test(text[offset - 1] ?? "") ? 2 : 1;
-  const cursor = from.getText("body").getCursor(offset - size);
-  try {
-    const found = cursor && to.getCursorPos(cursor);
-    // An update means that the character was deleted.
-    if (found) return found.offset + (found.update ? 0 : size);
-  } catch {
-    // The histories are unrelated.
-  }
-  return Math.min(offset, to.getText("body").length);
 }

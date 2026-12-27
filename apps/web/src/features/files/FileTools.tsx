@@ -1,9 +1,11 @@
+import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useNavigate } from '@tanstack/react-router'
 import { useHealth } from '@agrat/api-client'
 import { IconButton } from '@/components/Button'
 import { Menu, MenuItem } from '@/components/Menu'
 import type { Entry } from './entries'
-import { type Act, EntryItems } from './EntryActions'
+import { EntryItems } from './EntryActions'
 import './FileTools.css'
 
 function Connection() {
@@ -14,20 +16,22 @@ function Connection() {
 
 type Props = {
   file: Entry
-  drawing: boolean
-  setDrawing: (drawing: boolean) => void
-  act: Act
-  close: () => void
+  /** Buttons before the menu. */
+  children?: ReactNode
+  /** At the top of the menu. */
+  items?: ReactNode
 }
 
 /** At the top right of an open file. */
-export function FileTools({ file, drawing, setDrawing, act, close }: Props) {
+export function FileTools({ file, children, items }: Props) {
   const { t } = useTranslation('files')
+  const navigate = useNavigate()
   return <div className="tools">
-    {file.kind === 'note' && <IconButton icon="draw" label={t('draw')} aria-pressed={drawing} onClick={() => setDrawing(!drawing)} />}
+    {children}
     <Menu title={<Connection />} trigger={<IconButton icon="more" label={t('more')} />}>
-      <EntryItems entry={file} act={act} />
-      <MenuItem icon="close" onClick={close}>{t('closeFile')}</MenuItem>
+      {items}
+      <EntryItems entry={file} />
+      <MenuItem icon="close" onClick={() => void navigate({ to: '/' })}>{t('closeFile')}</MenuItem>
     </Menu>
   </div>
 }

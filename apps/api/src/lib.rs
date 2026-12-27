@@ -19,8 +19,15 @@ pub mod storage;
 mod sync;
 mod user;
 
-use axum::{Router, http::StatusCode, routing::any};
-use tower_http::services::{ServeDir, ServeFile};
+use axum::{
+    Router,
+    http::{HeaderValue, StatusCode, header::CONTENT_SECURITY_POLICY},
+    routing::any,
+};
+use tower_http::{
+    services::{ServeDir, ServeFile},
+    set_header::SetResponseHeaderLayer,
+};
 
 /// Shared by all modules participating in a single business operation.
 type Tx = sqlx::Transaction<'static, sqlx::Postgres>;
@@ -33,6 +40,13 @@ pub fn router(state: state::AppState) -> Router {
         .merge(web())
 }
 
+/// Books open inside the app's own origin, next to the unlocked keys. This keeps scripts in a
+/// book from running, and its pictures from telling another server that it's being read.
+/// Workers and WebAssembly are the app's own.
+///
+/// The build puts it in `index.html` too, because a browser may keep that page without its headers.
+const POLICY: &str = include_str!("../../web/content-security-policy.txt");
+
 /// The built web app. Its router knows the pages, so any other path gets `index.html`.
 /// Unknown API paths and assets from an older build stay 404.
 fn web() -> Router {
@@ -42,5 +56,12 @@ fn web() -> Router {
         .route("/auth/{*path}", any(|| async { StatusCode::NOT_FOUND }))
         .route("/sync/{*path}", any(|| async { StatusCode::NOT_FOUND }))
         .nest_service("/assets", ServeDir::new(format!("{DIST}/assets")))
+        .nest_service("/engines", ServeDir::new(format!("{DIST}/engines")))
         .fallback_service(ServeDir::new(DIST).fallback(index))
+        .layer(SetResponseHeaderLayer::overriding(
+            CONTENT_SECURITY_POLICY,
+            // Only a header can say this part.
+            HeaderValue::try_from(format!("{}; frame-ancestors 'self'", POLICY.trim()))
+                .expect("the policy is plain text"),
+        ))
 }

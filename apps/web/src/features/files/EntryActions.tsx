@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useNavigate, useParams } from '@tanstack/react-router'
 import { Form } from '@base-ui/react/form'
 import { Input } from '@base-ui/react/input'
 import { Alert } from '@/components/Alert'
@@ -8,14 +9,13 @@ import { MenuItem } from '@/components/Menu'
 import { Modal } from '@/components/Modal'
 import { type Entry, withContents } from './entries'
 import { FolderSelect } from './FolderSelect'
-import type { Library } from './useLibrary'
+import { act, removeEntry, updateEntry, useEntries, useLibrary } from './library'
 import './EntryActions.css'
 
 export type Action = { name: 'rename' | 'move' | 'delete', entry: Entry }
-export type Act = (action: Action) => void
 
 /** For the menu of a file or folder. */
-export function EntryItems({ entry, act }: { entry: Entry, act: Act }) {
+export function EntryItems({ entry }: { entry: Entry }) {
   const { t } = useTranslation('files')
   return <>
     <MenuItem icon="rename" onClick={() => act({ name: 'rename', entry })}>{t('rename')}</MenuItem>
@@ -24,15 +24,13 @@ export function EntryItems({ entry, act }: { entry: Entry, act: Act }) {
   </>
 }
 
-type Props = {
-  library: Library
-  action?: Action
-  close: () => void
-  onDeleted: (ids: string[]) => void
-}
+const close = () => useLibrary.setState({ action: undefined })
 
-function Fields({ library: { entries, change, remove }, action: { name, entry }, close, onDeleted }: Props & { action: Action }) {
+function Fields({ name, entry }: Action) {
   const { t } = useTranslation('files')
+  const entries = useEntries()
+  const navigate = useNavigate()
+  const { id: open } = useParams({ strict: false })
   const [parent, setParent] = useState(entry.parent!)
   const [saving, setSaving] = useState(false)
   const [failed, setFailed] = useState(false)
@@ -44,9 +42,11 @@ function Fields({ library: { entries, change, remove }, action: { name, entry },
     if (name === 'rename' && !typed) return
     setSaving(true)
     try {
-      if (name === 'delete') onDeleted(await remove(entry.id))
-      else if (name === 'move' && parent !== entry.parent) await change(entry.id, { parent })
-      else if (name === 'rename' && typed !== entry.name) await change(entry.id, { name: typed })
+      if (name === 'delete') {
+        const gone = await removeEntry(entry.id)
+        if (open && gone.includes(open)) void navigate({ to: '/' })
+      } else if (name === 'move' && parent !== entry.parent) await updateEntry(entry.id, { parent })
+      else if (name === 'rename' && typed !== entry.name) await updateEntry(entry.id, { name: typed })
       close()
     } catch {
       setSaving(false)
@@ -69,9 +69,11 @@ function Fields({ library: { entries, change, remove }, action: { name, entry },
   </Form>
 }
 
-export function EntryDialog({ action, ...props }: Props) {
+/** Shows up when `act` was called. */
+export function EntryDialog() {
+  const action = useLibrary(({ action }) => action)
   const { t } = useTranslation('files')
-  return <Modal open={!!action} setOpen={open => { if (!open) props.close() }} label={action ? t(action.name) : ''}>
-    {action && <Fields action={action} {...props} />}
+  return <Modal open={!!action} setOpen={open => { if (!open) close() }} label={action ? t(action.name) : ''}>
+    {action && <Fields {...action} />}
   </Modal>
 }

@@ -5,8 +5,7 @@ import {
   type LockedFileKey,
 } from "@/features/keys/file";
 import type { OpenAccount } from "@/features/auth/device";
-import { type Entry, reachable } from "./entries";
-import type { NewEntry } from "./useLibrary";
+import { type Entry, type NewEntry, reachable } from "./entries";
 
 import type { SyncHead } from "@agrat/api-client";
 
@@ -99,9 +98,9 @@ export async function listFiles(account: OpenAccount) {
     try {
       using file = await openFileKey(row.id, account, row.locked);
       const metadata = file.open(FileRecord.Metadata, 0, row.metadata);
-      const { name, kind, parent } = JSON.parse(decode.decode(metadata));
+      const { name, kind, parent, mime } = JSON.parse(decode.decode(metadata));
       const uploading = kind === "attachment" && !row.base;
-      entries.push({ id: row.id, name, kind, parent, uploading });
+      entries.push({ id: row.id, name, kind, parent, mime, uploading });
     } catch {
       unreadable++;
     }
@@ -374,17 +373,50 @@ export async function chunk(
   });
 }
 
-export async function deleteLocalFiles(owner: string) {
+/**
+ * What reading a file leaves on this device: the place, and the text of scanned pages. It's
+ * beside the file's chunks, so it's deleted with them.
+ */
+const readingKey = (owner: string, id: string, index?: number) =>
+  index === undefined ? [owner, id, "place"] : [owner, id, "text", index];
+
+export async function getReading(owner: string, id: string, index?: number) {
   const db = await connect();
-  await new Promise<void>((resolve, reject) => {
-    const tx = db.transaction("chunks", "readwrite");
-    tx.objectStore("chunks").delete(IDBKeyRange.bound([owner], [owner, []]));
-    tx.oncomplete = () => resolve();
-    tx.onabort = () => reject(tx.error);
+  return new Promise<Uint8Array | undefined>((resolve, reject) => {
+    const request = db
+      .transaction("chunks")
+      .objectStore("chunks")
+      .get(readingKey(owner, id, index));
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error);
   });
-  await transaction(await connect(), "readwrite", (store) =>
-    store.delete(IDBKeyRange.bound([owner], [owner, []])),
-  );
+}
+
+/** Does nothing if the file was deleted meanwhile. */
+export async function putReading(
+  owner: string,
+  id: string,
+  data: Uint8Array,
+  index?: number,
+) {
+  const db = await connect();
+  await transaction(db, "readwrite", (store) => {
+    const request: IDBRequest<Row | undefined> = store.get([owner, id]);
+    request.onsuccess = () => {
+      if (!request.result || request.result.deleted) return;
+      const chunks = store.transaction.objectStore("chunks");
+      chunks.put(data, readingKey(owner, id, index));
+    };
+    return request;
+  });
+}
+
+export async function deleteLocalFiles(owner: string) {
+  const all = IDBKeyRange.bound([owner], [owner, []]);
+  await transaction(await connect(), "readwrite", (store) => {
+    store.transaction.objectStore("chunks").delete(all);
+    return store.delete(all);
+  });
 }
 
 // Read and compare in the same transaction as the write. Never hold IndexedDB

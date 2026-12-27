@@ -1,0 +1,17 @@
+/* A sheet like the one of a note, as large as fits. */
+.book { position: absolute; inset: 0; container-type: size; display: grid; place-content: center; outline: none }
+.book > div {
+  --tall: calc(100cqh - 2 * var(--s-5));
+  width: min(100cqw - 2 * var(--s-5), var(--tall) / 1.414);
+  height: min(var(--tall), (100cqw - 2 * var(--s-5)) * 1.414);
+  overflow: hidden;
+  border-radius: var(--radius);
+  outline: 1px solid color-mix(in srgb, var(--text) 15%, transparent);
+  color: var(--text);
+}
+.book[data-layout=two] > div { width: min(100cqw - 2 * var(--s-5), var(--tall) * 1.414); height: min(var(--tall), max((100cqw - 2 * var(--s-5)) / 1.414, 60cqh)) }
+.book:is([data-layout=scroll], [data-layout=fixed]) > div { width: 100cqw; height: 100cqh; border-radius: 0; outline: none }
+/* The whole screen is the page on a phone. */
+@container (max-width: 600px) { .book > div:is(*) { width: 100cqw; height: 100cqh; border-radius: 0; outline: none } }
+.book foliate-view { display: block; height: 100% }
+.book foliate-view::part(foot) { font-size: var(--text-meta); font-family: var(--font) }

@@ -5,31 +5,32 @@ import { Button, IconButton } from '@/components/Button'
 import { Icon } from '@/components/Icon'
 import { Menu } from '@/components/Menu'
 import { type Entry, isRoot } from './entries'
-import { type Act, EntryItems } from './EntryActions'
-import type { Library } from './useLibrary'
+import { EntryItems } from './EntryActions'
+import { closeDrawer } from './layout'
+import { toggleFolder, useEntries, useLibrary } from './library'
 import './FileTree.css'
 
-type Props = { library: Library, onOpen: () => void, act: Act }
-
-export function FileTree({ library, onOpen, act }: Props) {
+export function FileTree() {
   const { t } = useTranslation('files')
+  const entries = useEntries()
+  const allFolded = useLibrary(({ folded }) => folded)
 
   const row = (entry: Entry, open: ReactNode) => <div className="row">
     {open}
     {!isRoot(entry.id) && <Menu trigger={<IconButton icon="more" label={t('actions', { name: entry.name })} />}>
-      <EntryItems entry={entry} act={act} />
+      <EntryItems entry={entry} />
     </Menu>}
   </div>
 
   function branch(folder?: string): ReactNode {
-    return library.entries.filter(entry => entry.parent === folder).map(entry => {
+    return entries.filter(entry => entry.parent === folder).map(entry => {
       const { id, name, kind } = entry
       if (kind !== 'folder') return <div key={id}>
-        {row(entry, <Link className="button" to="/files/$id" params={{ id }} title={name} onClick={onOpen}><span>{name}</span></Link>)}
+        {row(entry, <Link className="button" to="/files/$id" params={{ id }} title={name} onClick={closeDrawer}><span>{name}</span></Link>)}
       </div>
-      const folded = library.folded.includes(id)
+      const folded = allFolded.includes(id)
       return <div key={id}>
-        {row(entry, <Button aria-expanded={!folded} title={name} onClick={() => library.toggle(id)}>
+        {row(entry, <Button aria-expanded={!folded} title={name} onClick={() => toggleFolder(id)}>
           <Icon small name="down" /><span>{name}</span>
         </Button>)}
         {!folded && <div className="branch">{branch(id)}</div>}

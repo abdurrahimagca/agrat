@@ -3,8 +3,18 @@ export type Entry = {
   parent?: string;
   name: string;
   kind: "folder" | "note" | "attachment";
+  /** What the browser said an uploaded file is. */
+  mime?: string;
   /** The server doesn't have the whole file yet. */
   uploading?: boolean;
+};
+
+export type NewEntry = {
+  parent: string;
+  kind: Entry["kind"];
+  size?: number;
+  mime?: string;
+  name: string;
 };
 
 /** Always there, on every device. They can't be renamed, moved or deleted. */

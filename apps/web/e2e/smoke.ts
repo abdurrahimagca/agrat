@@ -5,6 +5,7 @@ import { setTimeout } from 'node:timers/promises'
 import { hmac } from '@noble/hashes/hmac.js'
 import { sha1 } from '@noble/hashes/legacy.js'
 import { chromium, type Page } from 'playwright'
+import { readFiles } from './reader'
 
 const url = process.env.WEB_URL ?? 'http://127.0.0.1:3000'
 const shots = process.env.SCREENSHOTS
@@ -423,14 +424,11 @@ async function syncDevices(
   await pick('Screen.png', 'image/png', png)
   await b.waitForFunction(() => (document.querySelector<HTMLImageElement>('.attachment img')?.naturalWidth ?? 0) > 0)
   await pick('Page.pdf', 'application/pdf', await b.pdf())
-  await b.locator('iframe[title="Page.pdf"]').waitFor()
-  await b.context().setOffline(true)
-  await b.reload()
-  await unlock(b, account.password)
-  await b.locator('iframe[title="Page.pdf"]').waitFor()
+  await b.locator('.page canvas').waitFor()
+  console.log('Passed Loro merge, encrypted upload resume and two-device download')
+  await readFiles(b, pick, (page = b) => unlock(page, account.password))
   await a.close()
   await b.close()
-  console.log('Passed Loro merge, encrypted upload resume and two-device download')
 }
 
 async function accounts(page: Page, width: number) {

@@ -1,21 +1,29 @@
 import { lazy, Suspense, useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import { IconButton } from '@/components/Button'
+import { formatOf } from '@/features/reader/format'
 import { Attachment } from './AttachmentView'
 import type { Entry } from './entries'
-import type { Act } from './EntryActions'
 import { FileTools } from './FileTools'
+import { updateEntry } from './library'
 import './FileView.css'
 
-// The editor is large, and only needed once a note is open.
+// These are large, and only needed once such a file is open.
 const Note = lazy(() => import('@/features/notes/Note'))
+const Reader = lazy(() => import('@/features/reader/Reader'))
 
-type Props = { file: Entry, act: Act, rename: (name: string) => Promise<void>, close: () => void }
-
-export function FileView({ file, act, rename, close }: Props) {
+export function FileView({ file }: { file: Entry }) {
+  const { t } = useTranslation('files')
   const [drawing, setDrawing] = useState(false)
+  if (formatOf(file)) return <Suspense>
+    <Reader file={file} />
+  </Suspense>
   return <>
-    <FileTools file={file} drawing={drawing} setDrawing={setDrawing} act={act} close={close} />
+    <FileTools file={file}>
+      {file.kind === 'note' && <IconButton icon="draw" label={t('draw')} aria-pressed={drawing} onClick={() => setDrawing(!drawing)} />}
+    </FileTools>
     <section className={drawing ? 'canvas' : ''}>
-      {file.kind === 'attachment' ? <Attachment file={file} /> : <Suspense><Note file={file} rename={rename} /></Suspense>}
+      {file.kind === 'attachment' ? <Attachment file={file} /> : <Suspense><Note file={file} rename={name => updateEntry(file.id, { name })} /></Suspense>}
     </section>
   </>
 }

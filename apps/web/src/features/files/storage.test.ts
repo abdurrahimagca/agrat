@@ -6,6 +6,8 @@ import { FileRecord, openFileKey } from "@/features/keys/file";
 import { documentFrom, snapshot } from "./document";
 import {
   createEntry,
+  deleteEntries,
+  getReading,
   getRow,
   insertRow,
   installRemote,
@@ -13,6 +15,7 @@ import {
   newRow,
   openNote,
   type OpenNote,
+  putReading,
 } from "./storage";
 
 initSync({
@@ -103,6 +106,23 @@ test("an unrelated history is kept and the edit becomes a copy", async () => {
   const copy = entries.find((entry) => entry.name === "Note (copy)")!;
   expect(copy.parent).toBe("inbox");
   expect(await read(account, copy.id)).toBe("local edit");
+});
+
+test("what reading leaves on the device goes away with the file", async () => {
+  const account = await newAccount();
+  const { id } = await createEntry(account, note);
+  const place = new Uint8Array([1]);
+  const text = new Uint8Array([2]);
+  await putReading(account.owner, id, place);
+  await putReading(account.owner, id, text, 3);
+  expect(await getReading(account.owner, id)).toEqual(place);
+  expect(await getReading(account.owner, id, 3)).toEqual(text);
+
+  await deleteEntries(account.owner, [id]);
+  // A page that was still being read then.
+  await putReading(account.owner, id, text, 4);
+  for (const index of [undefined, 3, 4])
+    expect(await getReading(account.owner, id, index)).toBeUndefined();
 });
 
 test("an unreadable file doesn't hide the others", async () => {

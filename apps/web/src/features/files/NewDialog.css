@@ -1,3 +1,2 @@
-.new select { width: 100%; padding: 0 var(--s-4); height: var(--header-h); border-bottom: 1px solid var(--rule) }
 .choices, .name { display: flex; padding: var(--s-2); gap: var(--s-2) }
 .choices button { flex: 1; flex-direction: column; height: var(--tile-h-large) }

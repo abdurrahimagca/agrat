@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { OpenAccount } from "@/features/auth/device";
 import { useSession } from "@/features/auth/session";
-import { edits } from "./storage";
+import { type Copy, edits } from "./storage";
 import { syncFiles } from "./sync";
 
 type Status = "syncing" | "synced" | "syncFailed" | "offline" | "pending";
@@ -12,7 +12,9 @@ export function useSync(account: OpenAccount, ready: boolean) {
   const { t } = useTranslation("files");
   const { refetch } = useSession();
   const [status, setStatus] = useState<Status>("syncing");
-  const [conflict, setConflict] = useState(false);
+  const [copied, setCopied] = useState<Copy>();
+  // How much of each file is uploaded, in percent.
+  const [progress, setProgress] = useState<Record<string, number>>({});
 
   useEffect(() => {
     if (!ready) return;
@@ -23,12 +25,15 @@ export function useSync(account: OpenAccount, ready: boolean) {
     let queued = false;
     let timer: number;
 
-    function changed(id: string, copy: boolean) {
-      if (signal.aborted) return;
-      if (copy) setConflict(true);
+    function changed(id?: string, copy?: Copy) {
+      if (copy) setCopied(copy);
       edits.dispatchEvent(new CustomEvent("received", { detail: id }));
     }
-    channel.onmessage = (event) => changed(event.data.id, event.data.copy);
+    function progressed(id: string, percent: number) {
+      setProgress((all) => ({ ...all, [id]: percent }));
+    }
+    channel.onmessage = ({ data: { id, copy, percent } }) =>
+      percent === undefined ? changed(id, copy) : progressed(id, percent);
 
     function schedule(delay: number) {
       window.clearTimeout(timer);
@@ -54,10 +59,17 @@ export function useSync(account: OpenAccount, ready: boolean) {
           "agrat-sync/" + account.owner,
           { signal },
           () =>
-            syncFiles(account, signal, t("conflictCopy"), (id, copy) => {
-              if (signal.aborted) return;
-              changed(id, copy);
-              channel.postMessage({ id, copy });
+            syncFiles(account, signal, t("conflictCopy"), {
+              changed(id, copy) {
+                if (signal.aborted) return;
+                changed(id, copy);
+                channel.postMessage({ id, copy });
+              },
+              progress(id, percent) {
+                if (signal.aborted) return;
+                progressed(id, percent);
+                channel.postMessage({ id, percent });
+              },
             }),
         );
         if (!signal.aborted) setStatus(queued || retry ? "pending" : "synced");
@@ -74,7 +86,15 @@ export function useSync(account: OpenAccount, ready: boolean) {
 
     edits.addEventListener("saved", saved, { signal });
     edits.addEventListener("sync", now, { signal });
-    edits.addEventListener("conflict", () => setConflict(true), { signal });
+    edits.addEventListener(
+      "copied",
+      (event) => setCopied((event as CustomEvent<Copy>).detail),
+      { signal },
+    );
+    // Other tabs show the same files.
+    edits.addEventListener("changed", () => channel.postMessage({}), {
+      signal,
+    });
     window.addEventListener("online", now, { signal });
     window.addEventListener("offline", now, { signal });
     window.addEventListener("focus", now, { signal });
@@ -86,5 +106,11 @@ export function useSync(account: OpenAccount, ready: boolean) {
     };
   }, [account, ready, refetch, t]);
 
-  return { status, manual, conflict, dismiss: () => setConflict(false) };
+  return {
+    status,
+    manual,
+    progress,
+    copied,
+    dismiss: () => setCopied(undefined),
+  };
 }

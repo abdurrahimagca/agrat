@@ -624,6 +624,10 @@ components:
         account: { $ref: "#/components/schemas/SyncAccount" }
         file: { $ref: "#/components/schemas/SyncFile" }
         chunks: { type: [integer, "null"], format: int32 }
+        deleted:
+          type: boolean
+          default: false
+          description: The snapshot only says that the file is deleted. Removes its uploaded chunks.
         previous:
           type: [string, "null"]
           format: uuid

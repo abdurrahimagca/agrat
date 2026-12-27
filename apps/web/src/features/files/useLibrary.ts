@@ -1,9 +1,16 @@
-import { attach } from "./attachment";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { useTranslation } from "react-i18next";
 import { useOpenAccount } from "@/features/auth/device";
-import { type Entry, sample } from "./sample";
+import { attach } from "./attachment";
+import { type Entry, roots, sorted, withContents } from "./entries";
+import {
+  changeEntry,
+  createEntry,
+  deleteEntries,
+  edits,
+  listFiles,
+} from "./storage";
 import { useSync } from "./useSync";
-import { createEntry, edits, listFiles } from "./storage";
 
 export type NewEntry = {
   parent: string;
@@ -13,13 +20,23 @@ export type NewEntry = {
   name: string;
 };
 
+const changed = () => edits.dispatchEvent(new Event("changed"));
+
 export function useLibrary() {
+  const { t, i18n } = useTranslation("files");
   const account = useOpenAccount()!;
-  const [entries, setEntries] = useState(sample);
+  const [files, setFiles] = useState<Entry[]>([]);
   const [state, setState] = useState<"loading" | "ready" | "failed">("loading");
   const [unreadable, setUnreadable] = useState(0);
   const [folded, setFolded] = useState<string[]>([]);
   const sync = useSync(account, state === "ready");
+  const entries = useMemo(
+    () => [
+      ...roots.map((id): Entry => ({ id, kind: "folder", name: t(id) })),
+      ...sorted(files, i18n.language),
+    ],
+    [files, t, i18n.language],
+  );
   useEffect(() => {
     let generation = 0;
     function reload() {
@@ -27,7 +44,7 @@ export function useLibrary() {
       listFiles(account)
         .then((local) => {
           if (index !== generation) return;
-          setEntries([...sample, ...local.entries]);
+          setFiles(local.entries);
           setUnreadable(local.unreadable);
           setState("ready");
         })
@@ -43,12 +60,12 @@ export function useLibrary() {
       timer = window.setTimeout(reload, 100);
     }
     edits.addEventListener("received", received);
-    edits.addEventListener("created", reload);
+    edits.addEventListener("changed", reload);
     return () => {
       generation++;
       clearTimeout(timer);
       edits.removeEventListener("received", received);
-      edits.removeEventListener("created", reload);
+      edits.removeEventListener("changed", reload);
     };
   }, [account]);
 
@@ -68,9 +85,20 @@ export function useLibrary() {
       const entry = upload
         ? await attach(account, created, upload)
         : await createEntry(account, created);
-      edits.dispatchEvent(new Event("created"));
+      changed();
       setFolded([]);
       return entry;
+    },
+    async change(id: string, change: { name?: string; parent?: string }) {
+      await changeEntry(account, id, change);
+      changed();
+    },
+    /** Also deletes what's in a folder. Returns the IDs of everything deleted. */
+    async remove(id: string) {
+      const ids = withContents(id, files);
+      await deleteEntries(account.owner, ids);
+      changed();
+      return ids;
     },
   };
 }

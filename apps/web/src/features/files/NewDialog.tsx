@@ -6,7 +6,8 @@ import { Input } from '@base-ui/react/input'
 import { Button } from '@/components/Button'
 import { Icon } from '@/components/Icon'
 import { Modal } from '@/components/Modal'
-import type { Entry } from './sample'
+import type { Entry } from './entries'
+import { FolderSelect } from './FolderSelect'
 import type { NewEntry } from './useLibrary'
 import './NewDialog.css'
 
@@ -15,11 +16,6 @@ type ChoicesProps = {
   /** The folder chosen at first. */
   folder: string
   add: (entry: NewEntry, upload?: File) => Promise<void>
-}
-
-function path(folder: Entry, entries: Entry[]): string {
-  const parent = entries.find(entry => entry.id === folder.parent)
-  return parent ? `${path(parent, entries)} / ${folder.name}` : folder.name
 }
 
 function Choices({ entries, folder, add }: ChoicesProps) {
@@ -37,10 +33,7 @@ function Choices({ entries, folder, add }: ChoicesProps) {
     setSaving(true)
     add({ parent, kind, name }).catch(() => { setSaving(false); setFailed(true) })
   }}>
-    <select aria-label={t('location')} value={parent} onChange={e => setParent(e.target.value)}>
-      {entries.filter(entry => entry.kind === 'folder').map(entry =>
-        <option key={entry.id} value={entry.id}>{path(entry, entries)}</option>)}
-    </select>
+    <FolderSelect entries={entries} value={parent} onChange={setParent} />
     {kind ? <div className="name">
       <Input autoFocus required maxLength={120} name="name" aria-label={t('name')} placeholder={t(kind)} />
       <Button main type="submit" disabled={saving}>{t('create')}</Button>

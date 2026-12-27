@@ -16,6 +16,7 @@ import {
   markSending,
   newRow,
   records,
+  type Copy,
   type Row,
 } from "./storage";
 import type { NewEntry } from "./useLibrary";
@@ -57,7 +58,8 @@ async function pack(account: OpenAccount, row: Row): Promise<SyncFile> {
     generation: (row.base?.generation ?? 0) + 1,
   };
   using key = await openFileKey(row.id, account, row.locked);
-  const data = await contents(key, row);
+  // Encrypted like any other, so the server can't delete files by itself.
+  const data = row.deleted ? { deleted: true } : await contents(key, row);
   const payload = key.seal(
     FileRecord.Content,
     1,
@@ -92,11 +94,25 @@ async function unpack(
   const data = JSON.parse(
     decoder.decode(key.open(FileRecord.Content, 1, bytes(file.payload))),
   );
-  const { entry, text } = data;
   if (
     data.id !== head.id ||
     data.revision !== head.revision ||
-    data.generation !== head.generation ||
+    data.generation !== head.generation
+  )
+    throw new Error("Invalid snapshot");
+  const known = {
+    id: head.id,
+    owner: account.owner,
+    revision: head.revision,
+    base: head,
+    locked,
+  };
+  if (data.deleted === true) {
+    const nothing = new Uint8Array();
+    return { ...known, deleted: true, metadata: nothing, body: nothing };
+  }
+  const { entry, text } = data;
+  if (
     typeof text !== "string" ||
     typeof entry?.name !== "string" ||
     typeof entry.parent !== "string" ||
@@ -121,18 +137,16 @@ async function unpack(
       doc.free();
     }
   }
+  const metadata = key.seal(
+    FileRecord.Metadata,
+    0,
+    encoder.encode(JSON.stringify(entry)),
+  );
   const row: Row = {
+    ...known,
     loro: data.snapshot ? data.origin : undefined,
-    id: head.id,
-    owner: account.owner,
-    revision: head.revision,
-    base: head,
-    locked,
-    metadata: key.seal(
-      FileRecord.Metadata,
-      0,
-      encoder.encode(JSON.stringify(entry)),
-    ),
+    metadata,
+    synced: metadata,
     body: key.seal(FileRecord.Content, 0, body),
   };
   if (entry.kind === "attachment") {
@@ -142,11 +156,74 @@ async function unpack(
   return row;
 }
 
+/**
+ * Combines what changed here since the last sync with a newer version from the server.
+ * Names and folders keep the side that changed them. Texts merge, or become two notes.
+ * A delete never takes text with it that the other side hadn't seen.
+ */
+async function combine(
+  account: OpenAccount,
+  row: Row,
+  incoming: Row,
+  suffix: string,
+): Promise<{ next: Row; copy?: Row; reason?: Copy }> {
+  // Deleted here, but changed elsewhere first.
+  if (row.deleted) return { next: incoming };
+  using key = await openFileKey(row.id, account, row.locked);
+  const read = (metadata: Uint8Array): NewEntry =>
+    JSON.parse(decoder.decode(key.open(FileRecord.Metadata, 0, metadata)));
+  const mine = read(row.metadata);
+  const copyOf = async (name: string) =>
+    newRow(account, { ...mine, name }, (await contents(key, row)).text);
+  if (incoming.deleted)
+    return row.edited
+      ? { next: incoming, copy: await copyOf(mine.name), reason: "kept" }
+      : { next: incoming };
+
+  const next = { ...incoming };
+  const base = row.synced && read(row.synced);
+  const theirs = read(incoming.metadata);
+  const merged = {
+    ...theirs,
+    name: mine.name === base?.name ? theirs.name : mine.name,
+    parent: mine.parent === base?.parent ? theirs.parent : mine.parent,
+  };
+  if (merged.name !== theirs.name || merged.parent !== theirs.parent) {
+    const metadata = encoder.encode(JSON.stringify(merged));
+    next.metadata = key.seal(FileRecord.Metadata, 0, metadata);
+    next.revision = crypto.randomUUID();
+  }
+  if (!row.edited) return { next };
+  if (!row.loro || incoming.loro !== row.loro)
+    return {
+      next,
+      copy: await copyOf(mine.name + " " + suffix),
+      reason: "conflict",
+    };
+  const { mergeSnapshots } = await import("./document");
+  const body = mergeSnapshots(
+    key.open(FileRecord.Content, 0, incoming.body),
+    key.open(FileRecord.Content, 0, row.body),
+  );
+  if (body) {
+    next.body = key.seal(FileRecord.Content, 0, body);
+    next.revision = crypto.randomUUID();
+    next.edited = true;
+  }
+  return { next };
+}
+
+type Events = {
+  /** Another version of a file is on this device now. */
+  changed: (id: string, copy?: Copy) => void;
+  progress: (id: string, percent: number) => void;
+};
+
 export async function syncFiles(
   account: OpenAccount,
   signal: AbortSignal,
   conflict: string,
-  changed: (id: string, copy: boolean) => void,
+  { changed, progress }: Events,
 ) {
   const scope = { owner: account.owner, account_key_version: account.version };
   const local = new Map(
@@ -176,6 +253,7 @@ export async function syncFiles(
       remote.generation === row.sending.generation
     ) {
       await acknowledge(row, remote);
+      if (row.chunks && !row.base) changed(id);
       if (row.revision !== remote.revision) retry = true;
       return;
     }
@@ -187,33 +265,14 @@ export async function syncFiles(
         maxTransfer,
       );
       const incoming = await unpack(account, remote, result.data, signal);
-      let copy: Row | undefined;
-      if (row && row.revision !== row.base?.revision) {
-        using key = await openFileKey(row.id, account, row.locked);
-        const { entry, text } = await contents(key, row);
-        if (entry.kind !== "note") throw new Error("Folder conflict");
-        if (row.loro && incoming.loro === row.loro) {
-          const { mergeSnapshots } = await import("./document");
-          const merged = mergeSnapshots(
-            key.open(FileRecord.Content, 0, incoming.body),
-            key.open(FileRecord.Content, 0, row.body),
-          );
-          if (merged) {
-            incoming.body = key.seal(FileRecord.Content, 0, merged);
-            incoming.revision = crypto.randomUUID();
-            retry = true;
-          }
-        } else
-          copy = await newRow(
-            account,
-            { ...entry, name: entry.name + " " + conflict },
-            text,
-          );
-      }
+      const { next, copy, reason } =
+        row && row.revision !== row.base?.revision
+          ? await combine(account, row, incoming, conflict)
+          : { next: incoming };
       signal.throwIfAborted();
-      if (await installRemote(incoming, row, copy)) changed(id, !!copy);
+      if (await installRemote(next, row, copy)) changed(id, reason);
       else retry = true;
-      if (copy) retry = true;
+      if (copy || next.revision !== remote.revision) retry = true;
       return;
     }
     if (!row || row.revision === row.base?.revision) return;
@@ -223,19 +282,31 @@ export async function syncFiles(
       retry = true;
       return;
     }
-    if (row.chunks) await uploadParts(account, row, signal);
+    // Afterwards only the name and folder of an uploaded file can change.
+    const upload = row.chunks && !row.base;
+    if (
+      upload &&
+      !(await uploadParts(account, row, signal, (percent) =>
+        progress(id, percent),
+      ))
+    ) {
+      retry = true;
+      return;
+    }
     await transferRequest(
       signal,
       writeSyncFile,
       {
         account: scope,
         chunks: row.chunks,
+        deleted: row.deleted,
         previous: row.base?.revision,
         file,
       },
       file.payload.length,
     );
     await acknowledge(row, file.head);
+    if (upload) changed(id);
   }
 
   for (const id of new Set([...heads.keys(), ...local.keys()])) {

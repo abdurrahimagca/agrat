@@ -3,7 +3,7 @@ use crate::{
     contract::{DownloadChunk, SyncAccount, SyncFile, SyncHead, SyncRead, SyncWrite, UploadChunk},
     error::AuthError,
     session::Session,
-    storage::{Chunk, Storage},
+    storage::{Chunk, Storage, Upload},
 };
 use axum::{Json, extract::State, http::StatusCode};
 use data_encoding::BASE64;
@@ -57,6 +57,7 @@ pub(crate) async fn read_sync_file(
 pub(crate) async fn write_sync_file(
     session: Session,
     State(db): State<PgPool>,
+    State(storage): State<Storage>,
     Json(write): Json<SyncWrite>,
 ) -> Result<StatusCode, AuthError> {
     check(&session, &write.account)?;
@@ -90,14 +91,16 @@ pub(crate) async fn write_sync_file(
     if version != write.account.account_key_version {
         return Err(AuthError::StaleKey);
     }
-    let chunks = sqlx::query_scalar!(
-        "SELECT chunks FROM agrat.uploads WHERE owner=$1 AND file_id=$2",
+    let upload = sqlx::query_as!(
+        Upload,
+        "SELECT upload_id, chunks FROM agrat.uploads WHERE owner=$1 AND file_id=$2",
         owner,
         head.id
     )
     .fetch_optional(&mut *tx)
     .await?;
-    if chunks != write.chunks || (chunks.is_some() && head.generation != 1) {
+    // A deleted file may have been uploaded completely, partly or not at all.
+    if !write.deleted && upload.as_ref().map(|u| u.chunks) != write.chunks {
         return Err(AuthError::RevisionConflict);
     }
     let current = sqlx::query!(
@@ -130,7 +133,19 @@ pub(crate) async fn write_sync_file(
             generation = EXCLUDED.generation, payload = EXCLUDED.payload",
         owner, head.id, version, head.revision, head.generation, key, data
     ).execute(&mut *tx).await?;
+    if write.deleted {
+        sqlx::query!(
+            "DELETE FROM agrat.uploads WHERE owner=$1 AND file_id=$2",
+            owner,
+            head.id
+        )
+        .execute(&mut *tx)
+        .await?;
+    }
     tx.commit().await?;
+    if write.deleted {
+        storage.delete_uploads(upload.into_iter().collect());
+    }
     Ok(StatusCode::NO_CONTENT)
 }
 

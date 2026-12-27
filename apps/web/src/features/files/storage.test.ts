@@ -103,7 +103,7 @@ test("an unreadable file doesn't hide the others", async () => {
   await insertRow(folder);
   const { id } = await createEntry(account, { ...note, parent: folder.id });
   expect(await listFiles(account)).toEqual({
-    entries: [{ ...note, id }],
+    entries: [{ ...note, id, uploading: false }],
     unreadable: 1,
   });
 });

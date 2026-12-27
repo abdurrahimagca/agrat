@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises'
 import { strict as assert } from 'node:assert'
 import { execFileSync } from 'node:child_process'
 import { setTimeout } from 'node:timers/promises'
@@ -57,6 +58,193 @@ function tools(page: Page, width: number) {
   }
   const home = () => page.getByRole('main').getByRole('button', { name: 'New' }).waitFor()
   return { click, choose, enterCode, field, secret, screen, alert, signOut, home }
+}
+
+async function unlock(page: Page, password: string) {
+  await page.getByLabel('Password', { exact: true }).fill(password)
+  await page.getByRole('button', { name: 'Unlock', exact: true }).click()
+}
+
+async function offlineLibrary(page: Page, password: string) {
+  const context = page.context()
+  const { click, field } = tools(page, 1440)
+  await page.evaluate(async () => { await navigator.serviceWorker.ready })
+  const title = 'Private ' + crypto.randomUUID()
+  const body = 'Çevrimdışı ' + crypto.randomUUID()
+  await page.getByRole('main').getByRole('button', { name: 'New' }).click()
+  await click('Note')
+  await field('Name').fill(title)
+  await click('Create')
+  const editor = field('Note text')
+  await editor.fill(body)
+  await page.getByText('Saved on this device').waitFor()
+  const path = page.url()
+  const state = JSON.stringify(await context.storageState({ indexedDB: true }))
+  assert(!state.includes(title) && !state.includes(body))
+  await context.setOffline(true)
+  await page.close()
+  const reopened = await context.newPage()
+  await reopened.goto(path)
+  await unlock(reopened, password + 'x')
+  await tools(reopened, 1440).alert('Wrong password')
+  assert.equal(await reopened.getByText(title).count(), 0)
+  await unlock(reopened, password)
+  const note = tools(reopened, 1440).field('Note text')
+  assert.equal(await note.inputValue(), body)
+  const second = await context.newPage()
+  await second.goto(path)
+  await unlock(second, password)
+  const stale = tools(second, 1440).field('Note text')
+  assert.equal(await stale.inputValue(), body)
+  await note.focus()
+  await note.evaluate((element: HTMLTextAreaElement) => element.setSelectionRange(element.value.length, element.value.length))
+  await note.pressSequentially(' offline')
+  await reopened.getByText('Saved on this device').waitFor()
+  await stale.fill('different tab')
+  await second.getByRole('alert').filter({ hasText: 'Couldn’t save' }).waitFor()
+  await second.close()
+  await reopened.reload()
+  await unlock(reopened, password)
+  assert.equal(await note.inputValue(), body + ' offline')
+  const menu = tools(reopened, 1440)
+  await menu.click('Personal menu')
+  await menu.choose('Lock')
+  await reopened.getByRole('heading', { name: 'Unlock files' }).waitFor()
+  assert.equal(await note.count(), 0)
+  await context.setOffline(false)
+  console.log('Passed encrypted local storage and offline unlock')
+  return { reopened, title, body: body + ' offline' }
+}
+
+async function syncDevices(
+  first: Awaited<ReturnType<typeof offlineLibrary>>,
+  account: { username: string, password: string, setupKey: string },
+) {
+  const { reopened: a, title, body } = first
+  const writes: string[] = []
+  a.on('request', request => {
+    if (request.url().endsWith('/sync/write')) writes.push(request.postData()!)
+  })
+  const synced = (page: Page) => page.getByRole('button', { name: 'Synced', exact: true }).waitFor()
+  await unlock(a, account.password)
+  await synced(a)
+  assert(writes.length && writes.every(data => !data.includes(title) && !data.includes(body)))
+
+  // No shared cookies, IndexedDB, or localStorage.
+  const b = await browser.newPage({ viewport: { width: 1440, height: 900 } })
+  const there = tools(b, 1440)
+  await b.goto(url)
+  await there.field('Username').fill(account.username)
+  await there.secret('Password').fill(account.password)
+  await nextStep()
+  await there.enterCode(totp(account.setupKey))
+  await there.click('Sign in')
+  await b.getByRole('link', { name: title, exact: true }).click()
+  const note = there.field('Note text')
+  assert.equal(await note.inputValue(), body)
+  await b.context().setOffline(true)
+  await note.fill(body + ' from B')
+  await b.getByText('Saved on this device').waitFor()
+  await tools(a, 1440).field('Note text').fill('from A ' + body)
+  await a.getByText('Saved on this device').waitFor()
+  await synced(a)
+  await b.context().setOffline(false)
+  const merged = 'from A ' + body + ' from B'
+  const waitForText = (page: Page) => page.waitForFunction(value => document.querySelector('textarea')?.value === value, merged)
+  await waitForText(b)
+  await synced(b)
+  await a.getByTitle('Sync now').click()
+  await waitForText(a)
+  await synced(a)
+  // Commit the upload but drop its response, then restart the sender.
+  const committed = a.waitForResponse(response => response.url().endsWith('/sync/write'))
+  await a.evaluate(() => {
+    const original = window.fetch
+    window.fetch = async (...args) => {
+      const response = await original(...args)
+      if (response.url.endsWith('/sync/write')) throw new TypeError('Connection lost')
+      return response
+    }
+  })
+  await tools(a, 1440).field('Note text').fill('Acknowledgement lost')
+  assert.equal((await committed).status(), 204)
+  await a.getByText('Sync failed · Retry').waitFor()
+  await a.reload()
+  await unlock(a, account.password)
+  await synced(a)
+  assert.equal(await a.getByRole('link', { name: /conflict copy/ }).count(), 0)
+
+  // A corrupted payload must leave the previous authenticated text intact.
+  await b.evaluate(() => {
+    const original = window.fetch
+    window.fetch = async (...args) => {
+      const response = await original(...args)
+      if (!response.url.endsWith('/sync/read')) return response
+      window.fetch = original
+      const file = await response.json()
+      file.payload = file.payload.slice(0, 8) + (file.payload[8] === 'A' ? 'B' : 'A') + file.payload.slice(9)
+      return Response.json(file)
+    }
+  })
+  await b.getByTitle('Sync now').click()
+  await b.getByText('Sync failed · Retry').waitFor()
+  assert.equal(await note.inputValue(), merged)
+  await b.getByTitle('Sync now').click()
+  await synced(b)
+  await b.waitForFunction(() => document.querySelector('textarea')?.value === 'Acknowledgement lost')
+  const original = Buffer.alloc(2 * 1024 * 1024 + 17, 0x6a)
+  original.write('private attachment bytes')
+  const name = 'Private attachment.bin'
+  const uploaded: number[] = []
+  a.on('request', request => {
+    if (request.url().endsWith('/sync/upload')) uploaded.push(request.postDataJSON().index)
+  })
+  // Drop the first chunk response. A retry should resume at chunk one.
+  await a.evaluate(() => {
+    const original = window.fetch
+    window.fetch = async (...args) => {
+      const response = await original(...args)
+      if (response.url.endsWith('/sync/upload')) {
+        window.fetch = original
+        throw new TypeError('Connection lost')
+      }
+      return response
+    }
+  })
+  await a.getByRole('complementary').getByRole('button', {name: 'New'}).click()
+  await a.locator('input[type=file]').setInputFiles({name, mimeType: 'application/octet-stream', buffer: original})
+  await a.getByText('Sync failed · Retry').waitFor()
+  await a.getByTitle('Sync now').click()
+  await synced(a)
+  assert.deepEqual(uploaded, [0, 1, 2])
+  await b.getByTitle('Sync now').click()
+  await b.getByRole('link', { name, exact: true }).click()
+  const download = b.waitForEvent('download')
+  await b.getByRole('link', {name:'Download'}).click()
+  assert.deepEqual(await readFile(await (await download).path()), original)
+  // Exercise the real file chooser, a text preview and a locally generated PDF.
+  const pick = async (name: string, mimeType: string, buffer: Buffer) => {
+    await b.getByRole('complementary').getByRole('button', {name: 'New'}).click()
+    const picker = b.waitForEvent('filechooser')
+    await there.click('Upload')
+    await (await picker).setFiles({name, mimeType, buffer})
+    await b.getByRole('main').getByText(name, {exact:true}).waitFor()
+    await synced(b)
+  }
+  await pick('Text.txt', 'text/plain', Buffer.from('Hello İstanbul'))
+  await b.locator('pre').filter({hasText:'Hello İstanbul'}).waitFor()
+  const png = await b.screenshot()
+  await pick('Screen.png', 'image/png', png)
+  await b.waitForFunction(() => (document.querySelector<HTMLImageElement>('.attachment img')?.naturalWidth ?? 0) > 0)
+  await pick('Page.pdf', 'application/pdf', await b.pdf())
+  await b.locator('iframe[title="Page.pdf"]').waitFor()
+  await b.context().setOffline(true)
+  await b.reload()
+  await unlock(b, account.password)
+  await b.locator('iframe[title="Page.pdf"]').waitFor()
+  await a.close()
+  await b.close()
+  console.log('Passed Loro merge, encrypted upload resume and two-device download')
 }
 
 async function accounts(page: Page, width: number) {
@@ -125,6 +313,7 @@ async function accounts(page: Page, width: number) {
   await click('Sign in')
   await home()
   await page.reload()
+  await unlock(page, first.password)
   await home()
   await signOut()
 
@@ -174,6 +363,7 @@ async function settings(page: Page, width: number, account: { username: string, 
   const { click, enterCode, field, secret, screen, alert } = tools(page, width)
   const open = async () => {
     await page.goto(`${url}/settings`)
+    await unlock(page, account.password)
     await page.getByRole('heading', { name: 'Devices' }).waitFor()
     await page.getByText('This device').waitFor()
   }
@@ -252,13 +442,15 @@ try {
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, colorScheme: 'dark' })
   const phone = await browser.newContext({ viewport: { width: 320, height: 640 }, colorScheme: 'light' })
   const small = await phone.newPage()
-  const [, account] = await Promise.all([accounts(await context.newPage(), 1440), accounts(small, 320), languages()])
+  const desktop = await context.newPage()
+  const [personal, account] = await Promise.all([accounts(desktop, 1440), accounts(small, 320), languages()])
   const storageState = await context.storageState()
   console.log('Passed signup, sign-in and recovery')
   const changes = settings(small, 320, account).then(() => console.log('Passed settings'))
   // Handled below. This only keeps an early failure from ending the script.
   changes.catch(() => {})
 
+  await syncDevices(await offlineLibrary(desktop, personal.password), personal)
   for (const [width, height] of [[1440, 900], [768, 1024], [390, 844], [320, 640]]) {
     const page = await browser.newPage({
       storageState,
@@ -268,6 +460,7 @@ try {
     const click = (name: string) => page.getByRole('button', { name, exact: true }).click()
 
     await page.goto(url)
+    await unlock(page, personal.password)
     const create = page.getByRole('main').getByRole('button', { name: 'New' })
     await create.click()
     await click('Note')
@@ -279,6 +472,7 @@ try {
     await page.getByRole('link', { name: 'Tez notları' }).click()
     await page.getByRole('heading', { name: 'Tez notları' }).waitFor()
     await page.reload()
+    await unlock(page, personal.password)
     await page.getByRole('heading', { name: 'Tez notları' }).waitFor()
     await checkWidth(page)
     await click('Yunus Emre Divanı, page 21')

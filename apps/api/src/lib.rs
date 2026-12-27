@@ -16,6 +16,7 @@ mod signin;
 mod signup;
 pub mod state;
 pub mod storage;
+mod sync;
 mod user;
 
 use axum::{Router, http::StatusCode, routing::any};
@@ -39,6 +40,7 @@ fn web() -> Router {
     let index = ServeFile::new(format!("{DIST}/index.html"));
     Router::new()
         .route("/auth/{*path}", any(|| async { StatusCode::NOT_FOUND }))
+        .route("/sync/{*path}", any(|| async { StatusCode::NOT_FOUND }))
         .nest_service("/assets", ServeDir::new(format!("{DIST}/assets")))
         .fallback_service(ServeDir::new(DIST).fallback(index))
 }

@@ -2,7 +2,7 @@ export type Entry = {
   id: string
   parent?: string
   name: string
-  kind: 'folder' | 'book' | 'note'
+  kind: 'folder' | 'book' | 'note' | 'attachment'
 }
 
 // Preview data from the web prototype, until spaces and sync are available.

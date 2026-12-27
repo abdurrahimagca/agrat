@@ -17,6 +17,7 @@ function Connection() {
 }
 
 type Props = {
+  attachment: boolean
   drawing: boolean
   setDrawing: (drawing: boolean) => void
   /** Only books have a choice of paper. */
@@ -26,10 +27,10 @@ type Props = {
 }
 
 /** At the top right of an open file. */
-export function FileTools({ drawing, setDrawing, paper, setPaper, close }: Props) {
+export function FileTools({ attachment, drawing, setDrawing, paper, setPaper, close }: Props) {
   const { t } = useTranslation('files')
   return <div className="tools">
-    <IconButton icon="draw" label={t('draw')} aria-pressed={drawing} onClick={() => setDrawing(!drawing)} />
+    {!attachment && <IconButton icon="draw" label={t('draw')} aria-pressed={drawing} onClick={() => setDrawing(!drawing)} />}
     {paper && <Popover label={t('appearance')} trigger={<IconButton icon="appearance" label={t('appearance')} />}>
       <ToggleGroup className="papers" value={[paper]} onValueChange={([chosen]) => chosen && setPaper(chosen)}>
         {papers.map(color => <Toggle key={color} value={color} data-paper={color}>{t(`paper${color}`)}</Toggle>)}

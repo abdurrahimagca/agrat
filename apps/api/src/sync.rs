@@ -1,0 +1,249 @@
+//! Per-account encrypted snapshots. The API never receives a file key in the clear.
+use crate::{
+    contract::{DownloadChunk, SyncAccount, SyncFile, SyncHead, SyncRead, SyncWrite, UploadChunk},
+    error::AuthError,
+    session::Session,
+    storage::{Chunk, Storage},
+};
+use axum::{Json, extract::State, http::StatusCode};
+use data_encoding::BASE64;
+use sqlx::PgPool;
+
+fn check(session: &Session, account: &SyncAccount) -> Result<(), AuthError> {
+    // A different tab may have changed the session cookie since unlock.
+    if account.owner != session.user_id {
+        return Err(AuthError::Unauthorized);
+    }
+    if account.account_key_version != session.account_key_version {
+        return Err(AuthError::StaleKey);
+    }
+    Ok(())
+}
+
+pub(crate) async fn list_sync_files(
+    session: Session,
+    State(db): State<PgPool>,
+    Json(account): Json<SyncAccount>,
+) -> Result<Json<Vec<SyncHead>>, AuthError> {
+    check(&session, &account)?;
+    Ok(Json(sqlx::query_as!(SyncHead,
+        "SELECT id, revision, generation FROM agrat.files WHERE owner = $1 AND account_key_version = $2 ORDER BY id",
+        session.user_id, session.account_key_version
+    ).fetch_all(&db).await?))
+}
+
+pub(crate) async fn read_sync_file(
+    session: Session,
+    State(db): State<PgPool>,
+    Json(read): Json<SyncRead>,
+) -> Result<Json<SyncFile>, AuthError> {
+    check(&session, &read.account)?;
+    let row = sqlx::query!(
+        "SELECT revision, generation, locked_key, payload FROM agrat.files WHERE owner = $1 AND id = $2 AND account_key_version = $3",
+        session.user_id, read.id, session.account_key_version
+    ).fetch_optional(&db).await?.ok_or(AuthError::NotFound)?;
+    Ok(Json(SyncFile {
+        head: SyncHead {
+            id: read.id,
+            revision: row.revision,
+            generation: row.generation,
+        },
+        locked_key: BASE64.encode(&row.locked_key),
+        payload: BASE64.encode(&row.payload),
+    }))
+}
+
+pub(crate) async fn write_sync_file(
+    session: Session,
+    State(db): State<PgPool>,
+    Json(write): Json<SyncWrite>,
+) -> Result<StatusCode, AuthError> {
+    check(&session, &write.account)?;
+    let SyncFile {
+        head,
+        locked_key,
+        payload,
+    } = write.file;
+    let decode = |s: String| {
+        BASE64
+            .decode(s.as_bytes())
+            .map_err(|_| AuthError::InvalidInput)
+    };
+    let key = decode(locked_key)?;
+    let data = decode(payload)?;
+    if key.len() != 61 || key[0] != 1 || !(41..=4194304).contains(&data.len()) || data[0] != 1 {
+        return Err(AuthError::InvalidInput);
+    }
+
+    // Serialize creation and replacement with account key changes, including when
+    // there is no file row yet. Check the key again inside this transaction.
+    let mut tx = db.begin().await?;
+    let owner = session.user_id;
+    let version = sqlx::query_scalar!(
+        "SELECT account_key_version FROM agrat.users WHERE id = $1 FOR UPDATE",
+        owner
+    )
+    .fetch_optional(&mut *tx)
+    .await?
+    .ok_or(AuthError::Unauthorized)?;
+    if version != write.account.account_key_version {
+        return Err(AuthError::StaleKey);
+    }
+    let chunks = sqlx::query_scalar!(
+        "SELECT chunks FROM agrat.uploads WHERE owner=$1 AND file_id=$2",
+        owner,
+        head.id
+    )
+    .fetch_optional(&mut *tx)
+    .await?;
+    if chunks != write.chunks || (chunks.is_some() && head.generation != 1) {
+        return Err(AuthError::RevisionConflict);
+    }
+    let current = sqlx::query!(
+        "SELECT revision, generation, locked_key FROM agrat.files WHERE owner = $1 AND id = $2",
+        owner,
+        head.id
+    )
+    .fetch_optional(&mut *tx)
+    .await?;
+    if let Some(row) = &current {
+        if key != row.locked_key {
+            return Err(AuthError::RevisionConflict);
+        }
+        if head.revision == row.revision && head.generation == row.generation {
+            // An acknowledgement was lost. Never replace the stored bytes on retry.
+            tx.commit().await?;
+            return Ok(StatusCode::NO_CONTENT);
+        }
+    }
+    if write.previous != current.as_ref().map(|r| r.revision)
+        || head.generation.checked_sub(1) != Some(current.map_or(0, |r| r.generation))
+        || write.previous == Some(head.revision)
+    {
+        return Err(AuthError::RevisionConflict);
+    }
+    sqlx::query!(
+        "INSERT INTO agrat.files (owner,id,account_key_version,revision,generation,locked_key,payload)
+         VALUES ($1,$2,$3,$4,$5,$6,$7)
+         ON CONFLICT (owner,id) DO UPDATE SET revision = EXCLUDED.revision,
+            generation = EXCLUDED.generation, payload = EXCLUDED.payload",
+        owner, head.id, version, head.revision, head.generation, key, data
+    ).execute(&mut *tx).await?;
+    tx.commit().await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+pub(crate) async fn progress_chunk(
+    session: Session,
+    State(db): State<PgPool>,
+    Json(read): Json<SyncRead>,
+) -> Result<Json<i32>, AuthError> {
+    check(&session, &read.account)?;
+    Ok(Json(
+        sqlx::query_scalar!(
+            "SELECT chunks FROM agrat.uploads WHERE owner=$1 AND file_id=$2",
+            session.user_id,
+            read.id
+        )
+        .fetch_optional(&db)
+        .await?
+        .unwrap_or(0),
+    ))
+}
+
+pub(crate) async fn upload_chunk(
+    session: Session,
+    State(db): State<PgPool>,
+    State(storage): State<Storage>,
+    Json(request): Json<UploadChunk>,
+) -> Result<Json<i32>, AuthError> {
+    check(&session, &request.account)?;
+    let bytes = BASE64
+        .decode(request.payload.as_bytes())
+        .map_err(|_| AuthError::InvalidInput)?;
+    if !(0..32).contains(&request.index) || !(41..=1048617).contains(&bytes.len()) || bytes[0] != 1
+    {
+        return Err(AuthError::InvalidInput);
+    }
+    let mut tx = db.begin().await?;
+    let owner = session.user_id;
+    let version = sqlx::query_scalar!(
+        "SELECT account_key_version FROM agrat.users WHERE id=$1 FOR UPDATE",
+        owner
+    )
+    .fetch_optional(&mut *tx)
+    .await?
+    .ok_or(AuthError::Unauthorized)?;
+    if version != request.account.account_key_version {
+        return Err(AuthError::StaleKey);
+    }
+    let id = request.id;
+    if sqlx::query_scalar!(
+        "SELECT id FROM agrat.files WHERE owner=$1 AND id=$2",
+        owner,
+        id
+    )
+    .fetch_optional(&mut *tx)
+    .await?
+    .is_some()
+    {
+        return Err(AuthError::RevisionConflict);
+    }
+    let upload = sqlx::query!(
+        "SELECT upload_id,chunks FROM agrat.uploads WHERE owner=$1 AND file_id=$2",
+        owner,
+        id
+    )
+    .fetch_optional(&mut *tx)
+    .await?;
+    let (upload_id, count) = upload
+        .map(|u| (u.upload_id, u.chunks))
+        .unwrap_or_else(|| (uuid::Uuid::new_v4(), 0));
+    if request.index != count {
+        return Err(AuthError::RevisionConflict);
+    }
+    storage
+        .put(
+            Chunk {
+                upload_id,
+                index: count as u32,
+            },
+            bytes,
+        )
+        .await
+        .map_err(|_| AuthError::Internal)?;
+    let next = count + 1;
+    sqlx::query!(
+        "INSERT INTO agrat.uploads(owner,file_id,upload_id,chunks) VALUES($1,$2,$3,$4)
+        ON CONFLICT(owner,file_id) DO UPDATE SET chunks=EXCLUDED.chunks",
+        owner,
+        id,
+        upload_id,
+        next
+    )
+    .execute(&mut *tx)
+    .await?;
+    tx.commit().await?;
+    Ok(Json(next))
+}
+
+pub(crate) async fn download_chunk(
+    session: Session,
+    State(db): State<PgPool>,
+    State(storage): State<Storage>,
+    Json(request): Json<DownloadChunk>,
+) -> Result<Json<String>, AuthError> {
+    check(&session, &request.account)?;
+    let upload_id=sqlx::query_scalar!("SELECT u.upload_id FROM agrat.uploads u JOIN agrat.files f ON f.owner=u.owner AND f.id=u.file_id
+        WHERE u.owner=$1 AND u.file_id=$2 AND $3 >= 0 AND $3 < u.chunks AND f.account_key_version=$4",
+        session.user_id,request.id,request.index,session.account_key_version)
+        .fetch_optional(&db).await?.ok_or(AuthError::NotFound)?;
+    let bytes = storage
+        .read(Chunk {
+            upload_id,
+            index: request.index as u32,
+        })
+        .await
+        .map_err(|_| AuthError::Internal)?;
+    Ok(Json(BASE64.encode(&bytes)))
+}

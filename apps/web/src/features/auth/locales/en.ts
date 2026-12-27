@@ -1,4 +1,7 @@
 export default {
+  lock: "Lock",
+  unlock: "Unlock",
+  unlockFiles: "Unlock files",
   signIn: "Sign in",
   signOut: "Sign out",
   createAccount: "Create account",

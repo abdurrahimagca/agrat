@@ -1,6 +1,6 @@
 import {
   ArrowDown01Icon, ArrowLeft02Icon, ArrowRight01Icon, Copy01Icon, DiceFaces05Icon, FileUploadIcon, FolderAddIcon,
-  Link01Icon, Logout01Icon, MoreHorizontalIcon, PencilEdit02Icon, PencilIcon, PlusSignIcon, PrinterIcon,
+  Link01Icon, LockKeyIcon, Logout01Icon, MoreHorizontalIcon, PencilEdit02Icon, PencilIcon, PlusSignIcon, PrinterIcon,
   Settings01Icon, SidebarLeftIcon, TextFontIcon, Tick02Icon, TranslateIcon, Upload01Icon, ViewIcon, ViewOffIcon,
 } from '@hugeicons/core-free-icons'
 import { HugeiconsIcon } from '@hugeicons/react'
@@ -19,6 +19,7 @@ const icons = {
   hide: ViewOffIcon,
   language: TranslateIcon,
   link: Link01Icon,
+  lock: LockKeyIcon,
   more: MoreHorizontalIcon,
   newFolder: FolderAddIcon,
   newNote: PencilEdit02Icon,

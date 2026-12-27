@@ -7,6 +7,200 @@ info:
     identifier: MIT
   version: 0.1.0
 paths:
+  /sync/progress:
+    post:
+      operationId: progress_chunk
+      summary: Get number of stored chunks
+      security:
+        - bearer: []
+        - session: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SyncRead"
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema: { type: integer }
+        "400": { description: Invalid chunk }
+        "401": { description: Account mismatch }
+        "404": { description: Missing chunk }
+        "409": { description: Unexpected or finalized chunk }
+        "412": { description: Stale key }
+        "413": { description: Too large }
+        "415": { description: Expected JSON }
+        "422": { description: Invalid fields }
+        "500": { description: Storage failure }
+      tags: [sync]
+  /sync/upload:
+    post:
+      operationId: upload_chunk
+      summary: Append an encrypted chunk and return the new count
+      security:
+        - bearer: []
+        - session: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UploadChunk"
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema: { type: integer }
+        "400": { description: Invalid chunk }
+        "401": { description: Account mismatch }
+        "404": { description: Missing chunk }
+        "409": { description: Unexpected or finalized chunk }
+        "412": { description: Stale key }
+        "413": { description: Too large }
+        "415": { description: Expected JSON }
+        "422": { description: Invalid fields }
+        "500": { description: Storage failure }
+      tags: [sync]
+  /sync/download:
+    post:
+      operationId: download_chunk
+      summary: Read a finalized encrypted chunk as Base64
+      security:
+        - bearer: []
+        - session: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DownloadChunk"
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema: { type: string }
+        "400": { description: Invalid chunk }
+        "401": { description: Account mismatch }
+        "404": { description: Missing chunk }
+        "409": { description: Unexpected or finalized chunk }
+        "412": { description: Stale key }
+        "413": { description: Too large }
+        "415": { description: Expected JSON }
+        "422": { description: Invalid fields }
+        "500": { description: Storage failure }
+      tags: [sync]
+  /sync/list:
+    post:
+      operationId: list_sync_files
+      summary: List current encrypted file revisions
+      security:
+        - bearer: []
+        - session: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SyncAccount"
+      responses:
+        "200":
+          description: Current snapshot
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/SyncHead"
+        "400":
+          description: Invalid encrypted record
+        "401":
+          description: Session missing or account changed
+        "412":
+          description: Account key version changed
+        "413":
+          description: Record too large
+        "415":
+          description: Expected application/json
+        "422":
+          description: Invalid fields
+        "500":
+          description: Internal error
+      tags: [sync]
+  /sync/read:
+    post:
+      operationId: read_sync_file
+      summary: Read one encrypted file
+      security:
+        - bearer: []
+        - session: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SyncRead"
+      responses:
+        "200":
+          description: Current snapshot
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SyncFile"
+        "400":
+          description: Invalid encrypted record
+        "401":
+          description: Session missing or account changed
+        "404":
+          description: File missing
+        "412":
+          description: Account key version changed
+        "413":
+          description: Record too large
+        "415":
+          description: Expected application/json
+        "422":
+          description: Invalid fields
+        "500":
+          description: Internal error
+      tags: [sync]
+  /sync/write:
+    post:
+      operationId: write_sync_file
+      summary: Create or conditionally replace an encrypted file
+      security:
+        - bearer: []
+        - session: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SyncWrite"
+      responses:
+        "204":
+          description: Saved or already current
+        "400":
+          description: Invalid encrypted record
+        "401":
+          description: Session missing or account changed
+        "409":
+          description: Revision changed
+        "412":
+          description: Account key version changed
+        "413":
+          description: Record too large
+        "415":
+          description: Expected application/json
+        "422":
+          description: Invalid fields
+        "500":
+          description: Internal error
+      tags: [sync]
   /auth/account/delete:
     post:
       summary: Delete the account and everything stored with it
@@ -378,6 +572,62 @@ paths:
         - health
 components:
   schemas:
+    SyncAccount:
+      type: object
+      required: [owner, account_key_version]
+      properties:
+        owner: { type: string, format: uuid }
+        account_key_version: { type: integer, format: int32 }
+    UploadChunk:
+      type: object
+      required: [account, id, index, payload]
+      properties:
+        account: { $ref: "#/components/schemas/SyncAccount" }
+        id: { type: string, format: uuid }
+        index: { type: integer, format: int32 }
+        payload: { type: string }
+    DownloadChunk:
+      type: object
+      required: [account, id, index]
+      properties:
+        account: { $ref: "#/components/schemas/SyncAccount" }
+        id: { type: string, format: uuid }
+        index: { type: integer, format: int32 }
+    SyncRead:
+      type: object
+      required: [account, id]
+      properties:
+        account: { $ref: "#/components/schemas/SyncAccount" }
+        id: { type: string, format: uuid }
+    SyncHead:
+      type: object
+      required: [id, revision, generation]
+      properties:
+        id: { type: string, format: uuid }
+        revision: { type: string, format: uuid }
+        generation: { type: integer, format: int32 }
+    SyncFile:
+      type: object
+      required: [head, locked_key, payload]
+      properties:
+        head: { $ref: "#/components/schemas/SyncHead" }
+        locked_key:
+          type: string
+          description: Base64 wrapped file key
+        payload:
+          type: string
+          description: Base64 encrypted snapshot including the revision and generation
+    SyncWrite:
+      type: object
+      required: [account, file]
+      properties:
+        account: { $ref: "#/components/schemas/SyncAccount" }
+        file: { $ref: "#/components/schemas/SyncFile" }
+        chunks: { type: [integer, "null"], format: int32 }
+        previous:
+          type: [string, "null"]
+          format: uuid
+          description: Omit only for a new file
     ChangePasswordRequest:
       type: object
       required:
@@ -404,9 +654,19 @@ components:
     CurrentSession:
       type: object
       required:
+        - user_id
+        - account_key_version
         - username
         - session_id
       properties:
+        user_id:
+          type: string
+          format: uuid
+          description: Stable account identifier for device storage, even if a username is reused.
+        account_key_version:
+          type: integer
+          format: int32
+          description: Generation of the account key. Changing the password or kit preserves it.
         session_id:
           type: string
           format: uuid
@@ -576,10 +836,15 @@ components:
     SignedIn:
       type: object
       required:
+        - account_key_version
         - username
         - session_id
         - locked_account_key
       properties:
+        account_key_version:
+          type: integer
+          format: int32
+          description: Generation of the account key. Changing the password or kit preserves it.
         device_token:
           type:
             - string

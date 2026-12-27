@@ -1,3 +1,4 @@
+import { Attachment } from './AttachmentView'
 import { useState } from 'react'
 import { BookPage } from './BookPage'
 import { FileTools, type Paper } from './FileTools'
@@ -17,9 +18,9 @@ export function FileView({ file, openBook, close }: Props) {
   const paper = file.kind === 'book' ? chosen : undefined
 
   return <>
-    <FileTools drawing={drawing} setDrawing={setDrawing} paper={paper} setPaper={setPaper} close={close} />
+    <FileTools attachment={file.kind === 'attachment'} drawing={drawing} setDrawing={setDrawing} paper={paper} setPaper={setPaper} close={close} />
     <section className={drawing ? 'canvas' : ''} data-paper={drawing ? undefined : paper}>
-      {paper ? <BookPage paper={paper} /> : <NotePages file={file} openBook={openBook} />}
+      {file.kind === 'attachment' ? <Attachment file={file} /> : paper ? <BookPage paper={paper} /> : <NotePages file={file} openBook={openBook} />}
     </section>
   </>
 }

@@ -261,9 +261,14 @@ async fn repeated_wrong_logins_lock_the_account(db: PgPool) {
 async fn the_locked_account_key_follows_the_password_and_kit(db: PgPool) {
     let (account, _) = sign_up(&db).await;
     assert!(account.get("locked_account_key").is_none());
+    sqlx::query("UPDATE agrat.users SET account_key_version = 7")
+        .execute(&db)
+        .await
+        .unwrap();
     let recover_with = |fill| post(&db, "/auth/recovery", recover(&account, kit(fill)));
 
     let signed_in = login_from(&db, &account, PASSWORD, "").await;
+    assert_eq!(signed_in.body["account_key_version"], 7);
     assert_eq!(signed_in.body["locked_account_key"], locked(PASSWORD));
     let started = recover_with(RECOVERY).await;
     assert_eq!(started.body["locked_account_key"], locked(RECOVERY));
@@ -288,6 +293,7 @@ async fn the_locked_account_key_follows_the_password_and_kit(db: PgPool) {
     let started = recover_with('e').await;
     assert_eq!(started.body["locked_account_key"], locked('e'));
     let recovered = finish(&db, &started.body, 'd', 'c').await;
+    assert_eq!(recovered.body["account_key_version"], 7);
     assert_eq!(recovered.body["locked_account_key"], locked('d'));
     let signed_in = login_from(&db, &started.body, 'd', "").await;
     assert_eq!(signed_in.body["locked_account_key"], locked('d'));
@@ -478,6 +484,7 @@ async fn web_sessions_use_a_same_origin_cookie(db: PgPool) {
 
     let reply = send(&db, Method::GET, "/auth/session", &[cookie], None).await;
     assert_eq!(reply.status, StatusCode::OK);
+    assert_eq!(reply.body["account_key_version"], 1);
     for site in ["same-site", "cross-site"] {
         let headers = [cookie, ("sec-fetch-site", site)];
         let reply = send(&db, Method::POST, "/auth/logout", &headers, None).await;
@@ -962,4 +969,159 @@ async fn deleting_an_account_leaves_nothing_behind(db: PgPool) {
     .await
     .unwrap();
     assert_eq!(left, 0);
+}
+
+#[sqlx::test]
+#[ignore = "requires DATABASE_URL with permission to create test databases"]
+async fn sync_is_account_scoped_conditional_and_retryable(db: PgPool) {
+    let (_, token) = sign_up(&db).await;
+    let (_, other) = sign_up(&db).await;
+    let bearer = format!("Bearer {token}");
+    let second = format!("Bearer {other}");
+    let headers = [("authorization", bearer.as_str())];
+    let others = [("authorization", second.as_str())];
+    let profile = send(&db, Method::GET, "/auth/session", &headers, None)
+        .await
+        .body;
+    let other_profile = send(&db, Method::GET, "/auth/session", &others, None)
+        .await
+        .body;
+    let account = json!({"owner":profile["user_id"],"account_key_version":1});
+    let other_account = json!({"owner":other_profile["user_id"],"account_key_version":1});
+    let id = uuid::Uuid::new_v4();
+    let first = uuid::Uuid::new_v4();
+    let file = json!({"head":{"id":id,"revision":first,"generation":1},
+        "locked_key":data_encoding::BASE64.encode(&[1;61]), "payload":data_encoding::BASE64.encode(&[1;50])});
+    let save = |body| send(&db, Method::POST, "/sync/write", &headers, Some(body));
+    let initial = json!({"account":account,"file":file});
+    assert_eq!(save(initial.clone()).await.status, 204);
+    assert_eq!(save(initial.clone()).await.status, 204);
+    assert_eq!(
+        send(
+            &db,
+            Method::POST,
+            "/sync/write",
+            &others,
+            Some(initial.clone())
+        )
+        .await
+        .status,
+        401
+    );
+    assert_eq!(
+        send(
+            &db,
+            Method::POST,
+            "/sync/read",
+            &others,
+            Some(json!({"account":other_account,"id":id}))
+        )
+        .await
+        .status,
+        404
+    );
+    assert_eq!(
+        send(
+            &db,
+            Method::POST,
+            "/sync/list",
+            &others,
+            Some(other_account)
+        )
+        .await
+        .body,
+        json!([])
+    );
+    let read = send(
+        &db,
+        Method::POST,
+        "/sync/read",
+        &headers,
+        Some(json!({"account":account,"id":id})),
+    )
+    .await;
+    assert_eq!(read.body, file);
+    let mut stale = initial.clone();
+    stale["account"]["account_key_version"] = json!(2);
+    assert_eq!(save(stale).await.status, 412);
+    let mut malformed = initial.clone();
+    malformed["file"]["payload"] = json!("plaintext");
+    assert_eq!(save(malformed).await.status, 400);
+    let update = || {
+        let mut request = initial.clone();
+        request["previous"] = json!(first);
+        request["file"]["head"]["generation"] = json!(2);
+        request["file"]["head"]["revision"] = json!(uuid::Uuid::new_v4());
+        request
+    };
+    let (a, b) = tokio::join!(save(update()), save(update()));
+    let mut statuses = [a.status.as_u16(), b.status.as_u16()];
+    statuses.sort();
+    assert_eq!(statuses, [204, 409]);
+    assert_eq!(save(initial).await.status, 409);
+    let list = send(&db, Method::POST, "/sync/list", &headers, Some(account)).await;
+    assert_eq!(list.body.as_array().unwrap().len(), 1);
+    assert_eq!(list.body[0]["generation"], 2);
+}
+
+#[sqlx::test]
+#[ignore = "requires DATABASE_URL with permission to create test databases"]
+async fn chunks_are_private_ordered_and_immutable_after_publish(db: PgPool) {
+    let (_, token) = sign_up(&db).await;
+    let (_, other) = sign_up(&db).await;
+    let bearer = format!("Bearer {token}");
+    let second = format!("Bearer {other}");
+    let headers = [("authorization", bearer.as_str())];
+    let others = [("authorization", second.as_str())];
+    let profile = send(&db, Method::GET, "/auth/session", &headers, None)
+        .await
+        .body;
+    let account = json!({"owner":profile["user_id"],"account_key_version":1});
+    let id = uuid::Uuid::new_v4();
+    let part = json!({"account":account,"id":id,"index":0,"payload":data_encoding::BASE64.encode(&[1;50])});
+    let post = |path, body| send(&db, Method::POST, path, &headers, Some(body));
+    assert_eq!(
+        send(
+            &db,
+            Method::POST,
+            "/sync/upload",
+            &others,
+            Some(part.clone())
+        )
+        .await
+        .status,
+        401
+    );
+    let mut bad = part.clone();
+    bad["index"] = json!(32);
+    assert_eq!(post("/sync/upload", bad.clone()).await.status, 400);
+    bad["index"] = json!(1);
+    assert_eq!(post("/sync/upload", bad).await.status, 409);
+    let owner = profile["user_id"]
+        .as_str()
+        .unwrap()
+        .parse::<uuid::Uuid>()
+        .unwrap();
+    sqlx::query("INSERT INTO agrat.uploads(owner,file_id,upload_id,chunks) VALUES($1,$2,$3,1)")
+        .bind(owner)
+        .bind(id)
+        .bind(uuid::Uuid::new_v4())
+        .execute(&db)
+        .await
+        .unwrap();
+    let read = json!({"account":account,"id":id,"index":0});
+    assert_eq!(post("/sync/download", read.clone()).await.status, 404);
+    assert_eq!(
+        send(&db, Method::POST, "/sync/download", &others, Some(read))
+            .await
+            .status,
+        401
+    );
+    let mut write = json!({"account":account,"chunks":2,"file":{
+        "head":{"id":id,"revision":uuid::Uuid::new_v4(),"generation":1},
+        "locked_key":data_encoding::BASE64.encode(&[1;61]),"payload":part["payload"]}});
+    assert_eq!(post("/sync/write", write.clone()).await.status, 409);
+    write["chunks"] = json!(1);
+    assert_eq!(post("/sync/write", write).await.status, 204);
+    assert_eq!(post("/sync/upload", part).await.status, 409);
 }

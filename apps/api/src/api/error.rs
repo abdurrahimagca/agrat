@@ -10,7 +10,8 @@ impl IntoResponse for AuthError {
         match self {
             Self::Unauthorized => StatusCode::UNAUTHORIZED.into_response(),
             Self::InvalidInput => StatusCode::BAD_REQUEST.into_response(),
-            Self::UsernameTaken => StatusCode::CONFLICT.into_response(),
+            Self::StaleKey => StatusCode::PRECONDITION_FAILED.into_response(),
+            Self::UsernameTaken | Self::RevisionConflict => StatusCode::CONFLICT.into_response(),
             Self::NotFound => StatusCode::NOT_FOUND.into_response(),
             Self::TooManyAttempts {
                 retry_after_seconds,

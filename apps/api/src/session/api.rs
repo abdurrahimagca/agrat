@@ -24,7 +24,9 @@ pub(crate) async fn logout(
 /// Who is signed in
 pub(crate) async fn current_session(session: Session) -> Json<CurrentSession> {
     Json(CurrentSession {
+        user_id: session.user_id,
         username: session.username,
+        account_key_version: session.account_key_version,
         session_id: session.id,
     })
 }
@@ -62,6 +64,7 @@ pub(crate) fn signed_in(signed: super::SignIn, client: Client) -> (HeaderMap, Js
         token,
         device_token,
         locked_account_key,
+        account_key_version,
     } = signed;
     let mut headers = HeaderMap::new();
     if client == Client::Web {
@@ -73,6 +76,7 @@ pub(crate) fn signed_in(signed: super::SignIn, client: Client) -> (HeaderMap, Js
         username,
         session_id,
         locked_account_key,
+        account_key_version,
         token: native.then_some(token),
         device_token: native.then_some(device_token),
     };

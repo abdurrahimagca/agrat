@@ -18,6 +18,10 @@ jobs:
           node-version: 24
       - uses: oven-sh/setup-bun@v2
       - run: bun install --frozen-lockfile
+      - run: rustup target add wasm32-unknown-unknown aarch64-apple-ios aarch64-linux-android
+      - run: cargo check --locked -p agrat-files --target aarch64-apple-ios --target aarch64-linux-android
+      - run: cargo install wasm-bindgen-cli --version 0.2.131 --locked
+      - run: bun files:build
       - run: bun run check
       - run: bun run test
       - run: bun run build

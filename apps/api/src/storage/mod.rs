@@ -73,6 +73,15 @@ impl Storage {
             .await
     }
 
+    pub(crate) async fn put(&self, chunk: Chunk, bytes: Vec<u8>) -> object_store::Result<()> {
+        self.0.put(&chunk.path(), bytes.into()).await?;
+        Ok(())
+    }
+
+    pub(crate) async fn read(&self, chunk: Chunk) -> object_store::Result<Vec<u8>> {
+        Ok(self.0.get(&chunk.path()).await?.bytes().await?.to_vec())
+    }
+
     pub async fn size(&self, chunk: Chunk) -> object_store::Result<u64> {
         Ok(self.0.head(&chunk.path()).await?.size)
     }

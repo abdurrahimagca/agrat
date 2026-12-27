@@ -8,6 +8,10 @@ use crate::{
     signin::login,
     signup::start_signup,
     state::AppState,
+    sync::{
+        download_chunk, list_sync_files, progress_chunk, read_sync_file, upload_chunk,
+        write_sync_file,
+    },
 };
 use axum::{
     Router,
@@ -18,6 +22,15 @@ use tower_http::set_header::SetResponseHeaderLayer;
 
 pub(crate) fn router() -> Router<AppState> {
     Router::new()
+        .route("/sync/progress", post(progress_chunk))
+        .route("/sync/upload", post(upload_chunk))
+        .route("/sync/download", post(download_chunk))
+        .route("/sync/list", post(list_sync_files))
+        .route("/sync/read", post(read_sync_file))
+        .route(
+            "/sync/write",
+            post(write_sync_file).layer(axum::extract::DefaultBodyLimit::max(6 * 1024 * 1024)),
+        )
         .route("/auth/signup", post(start_signup))
         .route("/auth/enrollment", post(finish_enrollment))
         .route("/auth/login", post(login))

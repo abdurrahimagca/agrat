@@ -5,6 +5,7 @@ import { CodeField } from '@/components/CodeField'
 import { FormScreen } from '@/components/FormScreen'
 import { LanguageMenu } from '@/components/LanguageMenu'
 import { SecretField } from '@/components/SecretField'
+import { unlockWithPassword } from '@/features/keys/account'
 import { derivePassword } from '@/features/keys/password'
 import { canonicalUsername } from '@/features/keys/stretch'
 import { useSession } from './session'
@@ -18,12 +19,11 @@ export function SignIn() {
     tools={<LanguageMenu />}
     submit={async values => {
       const username = canonicalUsername(values.username)
-      // Opening files will need the wrapping key too. Until then, let it go.
-      const { passwordKey } = await derivePassword(username, values.password)
+      const { passwordKey, wrappingKey } = await derivePassword(username, values.password)
       const { data: signed } = await login.mutateAsync({
         data: { username, password_key: passwordKey, totp_code: values.code, client: 'web' },
       })
-      await signedIn(signed)
+      await signedIn(signed, await unlockWithPassword(username, wrappingKey, signed.locked_account_key))
     }}
     footer={<>
       <Link className="button" to="/sign-up">{t('createAccount')}</Link>

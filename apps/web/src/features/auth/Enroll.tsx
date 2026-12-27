@@ -62,7 +62,12 @@ export function Enroll({ enrollment, accountKey, action, back }: Props) {
       const { data: signed } = await finish.mutateAsync({
         data: { enrollment_token: enrollment.enrollment_token, totp_code: code, client: 'web', ...credentials },
       })
-      await signedIn(signed)
+      const raw = new Uint8Array(await crypto.subtle.exportKey('raw', accountKey))
+      try {
+        await signedIn(signed, await crypto.subtle.importKey('raw', raw, 'AES-GCM', false, ['wrapKey', 'unwrapKey']))
+      } finally {
+        raw.fill(0)
+      }
     }}>
     <QrCode uri={enrollment.totp_uri} />
     <SetupKey value={enrollment.totp_secret} />

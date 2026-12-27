@@ -19,3 +19,4 @@ section {
   main header { padding-left: 0 }
   main header span { margin-left: var(--s-1) }
 }
+main .sync-notice { background: var(--panel); padding: var(--s-2); font-size: var(--text-meta) }

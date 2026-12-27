@@ -25,11 +25,13 @@ pub struct Session {
     pub id: Uuid,
     pub user_id: Uuid,
     pub username: String,
+    pub account_key_version: i32,
     pub device_id: Uuid,
 }
 
 pub(crate) struct SignIn {
     pub username: String,
+    pub account_key_version: i32,
     pub session_id: Uuid,
     pub token: String,
     pub device_token: String,
@@ -43,8 +45,10 @@ pub(crate) async fn issue(
     device: Device,
     locked_account_key: LockedKey,
 ) -> Result<SignIn, AuthError> {
-    let (session_id, token) = repository::create(tx, user_id, device.id).await?;
+    let (session_id, token, account_key_version) =
+        repository::create(tx, user_id, device.id).await?;
     Ok(SignIn {
+        account_key_version,
         username,
         session_id,
         token,

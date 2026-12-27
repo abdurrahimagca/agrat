@@ -43,10 +43,10 @@ export function Shell() {
     setCreating(true)
   }
 
-  function add(created: NewEntry) {
-    const { id, kind } = library.add(created)
+  async function add(created: NewEntry, upload?: File) {
+    const { id, kind } = await library.add(created, upload)
     setCreating(false)
-    if (kind === 'note') open(id)
+    if (kind !== 'folder') open(id)
     else showSidebar(true)
   }
 
@@ -64,7 +64,9 @@ export function Shell() {
         </>}
         <span title={file?.name}>{settings ? t('settings') : file?.name}</span>
       </header>
-      {settings ? <Outlet /> : file ?
+      {library.sync.conflict && <button className="sync-notice" onClick={library.sync.dismiss}>{t('files:conflictSaved')}</button>}
+      {settings ? <Outlet /> : library.state === 'failed' ? <div className="offline" role="alert">{t('files:loadFailed')}</div>
+        : library.state === 'loading' ? null : file ?
         <FileView key={file.id} file={file} close={() => void navigate({ to: '/' })} openBook={() => open('yunus')} /> :
         <Button main onClick={showNew}>{t('files:new')}</Button>}
     </main>

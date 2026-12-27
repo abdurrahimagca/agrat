@@ -1,11 +1,13 @@
 import { useTranslation } from 'react-i18next'
 import { Button } from '@/components/Button'
 import { Icon } from '@/components/Icon'
-import type { Entry } from './sample'
+import { sample, type Entry } from './sample'
+import { LocalNote } from './LocalNote'
 
 /** Preview text, until notes can be written. */
 export function NotePages({ file, openBook }: { file: Entry, openBook: () => void }) {
   const { t } = useTranslation('files')
+  if (!sample.some(entry => entry.id === file.id)) return <LocalNote file={file} />
   if (file.id !== 'thesis') return <article><h1>{file.name}</h1></article>
   return <>
     <article lang="tr">

@@ -12,3 +12,4 @@ aside header, aside footer { display: flex; align-items: center; justify-content
 aside header { height: 80px }
 aside footer { height: var(--s-8) }
 .space { padding: 0 var(--s-2) }
+aside .sync { justify-content: flex-start; padding: 0 var(--s-4); text-align: left }

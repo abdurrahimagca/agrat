@@ -44,16 +44,22 @@ function reference(account: OpenAccount, id: string) {
   };
 }
 
+/** Returns false if the file was deleted meanwhile. */
 export async function uploadParts(
   account: OpenAccount,
   row: Row,
   signal: AbortSignal,
+  progress: (percent: number) => void,
 ) {
   const ref = reference(account, row.id);
   const { data: first } = await transferRequest(signal, progressChunk, ref);
   for (let index = first; index < row.chunks!; index++) {
+    progress(Math.floor((index / row.chunks!) * 100));
     const part = await chunk(account.owner, row.id, index);
-    if (!part) throw new Error("Missing local chunk");
+    if (!part) {
+      if ((await getRow(account.owner, row.id))?.deleted) return false;
+      throw new Error("Missing local chunk");
+    }
     const payload = base64(part);
     await transferRequest(
       signal,
@@ -62,6 +68,7 @@ export async function uploadParts(
       payload.length,
     );
   }
+  return true;
 }
 
 // A snapshot is only installed after every chunk has authenticated. Keep verified

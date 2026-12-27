@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { Outlet, useLocation, useNavigate, useParams } from '@tanstack/react-router'
 import { Button, IconButton } from '@/components/Button'
 import { SideDrawer } from '@/components/SideDrawer'
+import { type Action, EntryDialog } from '@/features/files/EntryActions'
 import { FileView } from '@/features/files/FileView'
 import { NewDialog } from '@/features/files/NewDialog'
 import { type NewEntry, useLibrary } from '@/features/files/useLibrary'
@@ -24,6 +25,7 @@ export function Shell() {
   const [collapsed, setCollapsed] = useState(false)
   const [drawer, setDrawer] = useState(false)
   const [creating, setCreating] = useState(false)
+  const [action, setAction] = useState<Action>()
   const hidden = mobile || collapsed
 
   useEffect(() => {
@@ -43,6 +45,11 @@ export function Shell() {
     setCreating(true)
   }
 
+  function act(action: Action) {
+    setDrawer(false)
+    setAction(action)
+  }
+
   async function add(created: NewEntry, upload?: File) {
     const { id, kind } = await library.add(created, upload)
     setCreating(false)
@@ -50,7 +57,7 @@ export function Shell() {
     else showSidebar(true)
   }
 
-  const sidebar = <Sidebar library={library} showNew={showNew} onLeave={() => setDrawer(false)}
+  const sidebar = <Sidebar library={library} showNew={showNew} act={act} onLeave={() => setDrawer(false)}
     close={() => showSidebar(false)} />
 
   return <>
@@ -64,14 +71,16 @@ export function Shell() {
         </>}
         <span title={file?.name}>{settings ? t('settings') : file?.name}</span>
       </header>
-      {library.sync.conflict && <button className="sync-notice" onClick={library.sync.dismiss}>{t('files:conflictSaved')}</button>}
+      {library.sync.copied && <button className="sync-notice" onClick={library.sync.dismiss}>{t(library.sync.copied === 'kept' ? 'files:keptSaved' : 'files:conflictSaved')}</button>}
       {library.unreadable > 0 && <div className="sync-notice" role="alert">{t('files:unreadable', { number: library.unreadable })}</div>}
       {settings ? <Outlet /> : library.state === 'failed' ? <div className="offline" role="alert">{t('files:loadFailed')}</div>
         : library.state === 'loading' ? null : file ?
-        <FileView key={file.id} file={file} close={() => void navigate({ to: '/' })} openBook={() => open('yunus')} /> :
+        <FileView key={file.id} file={file} act={act} close={() => void navigate({ to: '/' })} /> :
         <Button main onClick={showNew}>{t('files:new')}</Button>}
     </main>
     <NewDialog open={creating} setOpen={setCreating} entries={library.entries} folder={file?.parent ?? 'inbox'}
       add={add} />
+    <EntryDialog library={library} action={action} close={() => setAction(undefined)}
+      onDeleted={ids => { if (id && ids.includes(id)) void navigate({ to: '/' }) }} />
   </>
 }

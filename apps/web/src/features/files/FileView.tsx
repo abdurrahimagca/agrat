@@ -1,26 +1,19 @@
-import { Attachment } from './AttachmentView'
 import { useState } from 'react'
-import { BookPage } from './BookPage'
-import { FileTools, type Paper } from './FileTools'
-import { NotePages } from './NotePages'
-import type { Entry } from './sample'
+import { Attachment } from './AttachmentView'
+import type { Entry } from './entries'
+import type { Act } from './EntryActions'
+import { FileTools } from './FileTools'
+import { LocalNote } from './LocalNote'
 import './FileView.css'
 
-type Props = {
-  file: Entry
-  openBook: () => void
-  close: () => void
-}
+type Props = { file: Entry, act: Act, close: () => void }
 
-export function FileView({ file, openBook, close }: Props) {
+export function FileView({ file, act, close }: Props) {
   const [drawing, setDrawing] = useState(false)
-  const [chosen, setPaper] = useState<Paper>('Sepia')
-  const paper = file.kind === 'book' ? chosen : undefined
-
   return <>
-    <FileTools attachment={file.kind === 'attachment'} drawing={drawing} setDrawing={setDrawing} paper={paper} setPaper={setPaper} close={close} />
-    <section className={drawing ? 'canvas' : ''} data-paper={drawing ? undefined : paper}>
-      {file.kind === 'attachment' ? <Attachment file={file} /> : paper ? <BookPage paper={paper} /> : <NotePages file={file} openBook={openBook} />}
+    <FileTools file={file} drawing={drawing} setDrawing={setDrawing} act={act} close={close} />
+    <section className={drawing ? 'canvas' : ''}>
+      {file.kind === 'attachment' ? <Attachment file={file} /> : <LocalNote file={file} />}
     </section>
   </>
 }

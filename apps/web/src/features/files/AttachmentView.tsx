@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useOpenAccount } from '@/features/auth/device'
 import { openAttachment } from './attachment'
-import type { Entry } from './sample'
+import type { Entry } from './entries'
 
 export function Attachment({ file }: { file: Entry }) {
   const account = useOpenAccount()!

@@ -1,14 +1,10 @@
 import { useTranslation } from 'react-i18next'
-import { Toggle } from '@base-ui/react/toggle'
-import { ToggleGroup } from '@base-ui/react/toggle-group'
 import { useHealth } from '@agrat/api-client'
 import { IconButton } from '@/components/Button'
 import { Menu, MenuItem } from '@/components/Menu'
-import { Popover } from '@/components/Popover'
+import type { Entry } from './entries'
+import { type Act, EntryItems } from './EntryActions'
 import './FileTools.css'
-
-const papers = ['Auto', 'White', 'Sepia', 'Black'] as const
-export type Paper = typeof papers[number]
 
 function Connection() {
   const { t } = useTranslation('files')
@@ -17,27 +13,21 @@ function Connection() {
 }
 
 type Props = {
-  attachment: boolean
+  file: Entry
   drawing: boolean
   setDrawing: (drawing: boolean) => void
-  /** Only books have a choice of paper. */
-  paper?: Paper
-  setPaper: (paper: Paper) => void
+  act: Act
   close: () => void
 }
 
 /** At the top right of an open file. */
-export function FileTools({ attachment, drawing, setDrawing, paper, setPaper, close }: Props) {
+export function FileTools({ file, drawing, setDrawing, act, close }: Props) {
   const { t } = useTranslation('files')
   return <div className="tools">
-    {!attachment && <IconButton icon="draw" label={t('draw')} aria-pressed={drawing} onClick={() => setDrawing(!drawing)} />}
-    {paper && <Popover label={t('appearance')} trigger={<IconButton icon="appearance" label={t('appearance')} />}>
-      <ToggleGroup className="papers" value={[paper]} onValueChange={([chosen]) => chosen && setPaper(chosen)}>
-        {papers.map(color => <Toggle key={color} value={color} data-paper={color}>{t(`paper${color}`)}</Toggle>)}
-      </ToggleGroup>
-    </Popover>}
+    {file.kind === 'note' && <IconButton icon="draw" label={t('draw')} aria-pressed={drawing} onClick={() => setDrawing(!drawing)} />}
     <Menu title={<Connection />} trigger={<IconButton icon="more" label={t('more')} />}>
-      <MenuItem onClick={close}>{t('closeFile')}</MenuItem>
+      <EntryItems entry={file} act={act} />
+      <MenuItem icon="close" onClick={close}>{t('closeFile')}</MenuItem>
     </Menu>
   </div>
 }

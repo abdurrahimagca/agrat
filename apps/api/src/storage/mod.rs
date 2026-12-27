@@ -25,6 +25,11 @@ pub struct Chunk {
     pub index: u32,
 }
 
+pub(crate) struct Upload {
+    pub upload_id: Uuid,
+    pub chunks: i32,
+}
+
 impl Chunk {
     fn path(self) -> Path {
         Path::from(format!("uploads/{}/{}", self.upload_id, self.index))
@@ -88,6 +93,20 @@ impl Storage {
 
     pub async fn delete(&self, chunk: Chunk) -> object_store::Result<()> {
         self.0.delete(&chunk.path()).await
+    }
+
+    /// Removes uploads that nothing refers to anymore, without waiting for it.
+    pub(crate) fn delete_uploads(&self, uploads: Vec<Upload>) {
+        let storage = self.clone();
+        tokio::spawn(async move {
+            for Upload { upload_id, chunks } in uploads {
+                for index in 0..chunks as u32 {
+                    if storage.delete(Chunk { upload_id, index }).await.is_err() {
+                        eprintln!("Failed to remove an encrypted upload chunk");
+                    }
+                }
+            }
+        });
     }
 }
 

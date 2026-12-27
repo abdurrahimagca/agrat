@@ -27,9 +27,10 @@ browser module and types used by `bun run check` and `bun run test`.
 Vite serves the app on port 5173 and passes API requests to the Rust API on port 3000,
 which has to be running to sign in. Set `API_URL` if it's elsewhere. Create an account
 with a code from `bun api:invite`.
-The starter files are read-only samples. New folders and plain-text notes
+Inbox and Library are always there. New folders and plain-text notes
 are encrypted in IndexedDB and sync through Postgres. Choose **New → Upload**
 to add a file up to 32 MiB. The app stores encrypted chunks in S3.
+Rename, move or delete a file from its menu in the sidebar.
 Drawing strokes are still pending.
 
 The app is in `apps/web/src`:
@@ -114,7 +115,7 @@ Each browser remembers the last acknowledged revision and any upload still
 awaiting acknowledgement. A stale write triggers another comparison. If both
 devices changed the same note, the browser imports the two encrypted
 snapshots into Loro after decrypting them locally. Notes use one Loro text
-named `body`. The first edit migrates older plain text, using the old revision
+named `body`. The first edit migrates plain text, using the file ID
 as the shared origin. The encrypted JSON contains that origin and the Base64
 Loro snapshot alongside the current text. The history in the snapshot can
 include previously deleted text. Each sync transfers a full snapshot, so
@@ -124,9 +125,25 @@ Shared histories merge automatically. When histories are incompatible the
 receiver preserves a separate conflict copy. An open editor follows the same
 rules when a sync or another tab changes its note. The editor supports plain text only.
 
+### Renaming, moving and deleting
+
+The name and folder are in the encrypted snapshot too. Each browser remembers the ones it
+last synced, so a rename on one device and a move or an edit on another all stay. If two
+devices rename the same file, the last one to sync wins.
+
+A deleted file leaves an encrypted snapshot that only says `deleted`, with the next
+generation, so the server can't pass a file off as deleted. `/sync/write` with
+`deleted: true` stores it in place of the old one and removes the uploaded chunks. Every
+device keeps the file's ID, key and revisions, to not bring it back. There is no trash.
+
+- An edit to a note that was deleted elsewhere is kept as a new note.
+- Deleting a file that changed elsewhere first brings back the changed one.
+- Files whose folder is gone show up in the Inbox. So do folders that two devices moved
+  into each other.
+
 ### Uploaded files
 
-Files are immutable. Download a copy to edit in another application. PDF
+The content of a file never changes. Download a copy to edit in another application. PDF
 preview uses the browser PDF viewer. PNG, JPEG, GIF, WebP, AVIF and plain
 text open in the app. Other formats have a download link.
 
@@ -142,13 +159,13 @@ offline viewing. The current limit is 32 chunks per file.
 - POST `/sync/download` reads a published chunk. The browser verifies every
   chunk before adding the file to its library.
 
-Account deletion attempts S3 cleanup in the background. There is no durable
+Deleting a file or account attempts S3 cleanup in the background. There is no durable
 cleanup queue yet. Failed cleanup and abandoned transfers can leave encrypted
 objects behind.
 
 Clients check the encrypted revision against the advertised revision, and
 reject missing or older known generations. This cannot detect a server
-withholding changes the device has never seen. File deletion, shared spaces
+withholding changes the device has never seen. Shared spaces
 and key rotation will need additional protocol support.
 
 ## Rust API

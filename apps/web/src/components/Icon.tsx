@@ -1,7 +1,8 @@
 import {
-  ArrowDown01Icon, ArrowLeft02Icon, ArrowRight01Icon, Copy01Icon, DiceFaces05Icon, FileUploadIcon, FolderAddIcon,
+  ArrowDown01Icon, ArrowLeft02Icon, ArrowRight01Icon, Cancel01Icon, Copy01Icon, Delete02Icon, DiceFaces05Icon,
+  Edit02Icon, FileUploadIcon, FolderAddIcon, FolderTransferIcon,
   Link01Icon, LockKeyIcon, Logout01Icon, MoreHorizontalIcon, PencilEdit02Icon, PencilIcon, PlusSignIcon, PrinterIcon,
-  Settings01Icon, SidebarLeftIcon, TextFontIcon, Tick02Icon, TranslateIcon, Upload01Icon, ViewIcon, ViewOffIcon,
+  RefreshIcon, Settings01Icon, SidebarLeftIcon, TextFontIcon, Tick02Icon, TranslateIcon, Upload01Icon, ViewIcon, ViewOffIcon,
 } from '@hugeicons/core-free-icons'
 import { HugeiconsIcon } from '@hugeicons/react'
 import './Icon.css'
@@ -11,7 +12,9 @@ const icons = {
   appearance: TextFontIcon,
   back: ArrowLeft02Icon,
   check: Tick02Icon,
+  close: Cancel01Icon,
   copy: Copy01Icon,
+  delete: Delete02Icon,
   dice: DiceFaces05Icon,
   down: ArrowDown01Icon,
   draw: PencilIcon,
@@ -21,11 +24,14 @@ const icons = {
   link: Link01Icon,
   lock: LockKeyIcon,
   more: MoreHorizontalIcon,
+  move: FolderTransferIcon,
   newFolder: FolderAddIcon,
   newNote: PencilEdit02Icon,
   openFile: FileUploadIcon,
   plus: PlusSignIcon,
   print: PrinterIcon,
+  rename: Edit02Icon,
+  retry: RefreshIcon,
   settings: Settings01Icon,
   show: ViewIcon,
   sidebar: SidebarLeftIcon,

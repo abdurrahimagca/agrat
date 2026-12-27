@@ -3,8 +3,8 @@ import { useTranslation } from 'react-i18next'
 import { Alert } from '@/components/Alert'
 import { Button } from '@/components/Button'
 import { useOpenAccount } from '@/features/auth/device'
+import type { Entry } from './entries'
 import { edits, openNote } from './storage'
-import type { Entry } from './sample'
 
 type Note = Awaited<ReturnType<typeof openNote>>
 
@@ -32,6 +32,9 @@ export function LocalNote({ file }: { file: Entry }) {
   // The stored note has changes that the editor doesn't show yet.
   const behind = useRef(false)
   const refresh = useRef(() => {})
+  const latest = useRef('')
+  // The note was deleted elsewhere, and its text is being kept in a new one.
+  const gone = useRef(false)
 
   useEffect(() => {
     let load = 0
@@ -77,10 +80,18 @@ export function LocalNote({ file }: { file: Entry }) {
   async function save(text: string) {
     const target = note.current!
     dirty.current = true
+    latest.current = text
     const edit = ++sequence.current
     setStatus('saving')
     try {
       const result = await target.save(text)
+      if (result === 'deleted') {
+        if (gone.current) return
+        gone.current = true
+        if (editor.current) editor.current.readOnly = true
+        await target.saveCopy(latest.current)
+        return
+      }
       if (result !== 'saved') behind.current = true
       if (edit !== sequence.current) return
       if (result === 'conflict') {
@@ -91,6 +102,7 @@ export function LocalNote({ file }: { file: Entry }) {
       setStatus('saved')
       if (behind.current) refresh.current()
     } catch {
+      gone.current = false
       if (edit === sequence.current) setStatus('saveFailed')
     }
   }

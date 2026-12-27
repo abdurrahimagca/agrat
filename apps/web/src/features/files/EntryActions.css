@@ -1,0 +1,5 @@
+.folder-select { width: 100%; padding: 0 var(--s-4); height: var(--header-h); border-bottom: 1px solid var(--rule) }
+.entry-action > input { width: 100%; padding: 0 var(--s-4); height: var(--header-h); border-bottom: 1px solid var(--rule); border-radius: 0 }
+.entry-action p { margin: 0; padding: var(--s-4) var(--s-4) var(--s-2); overflow-wrap: anywhere }
+.buttons { display: flex; justify-content: flex-end; gap: var(--s-2); padding: var(--s-2) }
+.buttons button { margin: 0; padding: 0 var(--s-4); min-height: var(--control-h-large) }

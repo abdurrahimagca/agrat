@@ -11,6 +11,7 @@ use crate::{
     device,
     error::AuthError,
     session::Session,
+    storage::{Storage, Upload},
     user,
 };
 use sqlx::PgPool;
@@ -63,14 +64,15 @@ async fn change(
 
 async fn delete(
     db: &PgPool,
-    storage: &crate::storage::Storage,
+    storage: &Storage,
     keys: &AuthKeys,
     session: &Session,
     request: DeleteAccountRequest,
 ) -> Result<(), AuthError> {
     let (mut tx, user_id) =
         confirm(db, keys, session, &request.password_key, &request.totp_code).await?;
-    let uploads = sqlx::query!(
+    let uploads = sqlx::query_as!(
+        Upload,
         "SELECT upload_id, chunks FROM agrat.uploads WHERE owner=$1",
         user_id
     )
@@ -78,22 +80,6 @@ async fn delete(
     .await?;
     user::delete(&mut tx, user_id).await?;
     tx.commit().await?;
-    let storage = storage.clone();
-    tokio::spawn(async move {
-        for upload in uploads {
-            for index in 0..upload.chunks as u32 {
-                if storage
-                    .delete(crate::storage::Chunk {
-                        upload_id: upload.upload_id,
-                        index,
-                    })
-                    .await
-                    .is_err()
-                {
-                    eprintln!("Failed to remove an encrypted upload chunk");
-                }
-            }
-        }
-    });
+    storage.delete_uploads(uploads);
     Ok(())
 }

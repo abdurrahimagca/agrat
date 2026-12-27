@@ -1,8 +1,6 @@
-import { lazy, Suspense, useEffect, useState } from 'react'
-import { useOpenAccount } from '@/features/auth/device'
+import { lazy, Suspense, useState } from 'react'
 import type { Entry } from '@/features/files/entries'
-import type { Act } from '@/features/files/EntryActions'
-import type { Focus } from '@/features/files/FileView'
+import { useOpened } from '@/features/files/useOpened'
 import { formatOf } from './format'
 import { type Opened, openToRead } from './opened'
 import './Reader.css'
@@ -14,39 +12,20 @@ const engines = {
 
 export type ReaderProps = {
   file: Entry
-  act: Act
-  close: () => void
-  focus: Focus
-  setFocus: (focus: Focus) => void
   /** Nothing until it's decrypted. */
   opened?: Opened
   failed: boolean
   fail: () => void
 }
 
-export default function Reader(props: Omit<ReaderProps, 'opened' | 'failed' | 'fail'>) {
-  const account = useOpenAccount()!
-  const { file } = props
-  const [opened, setOpened] = useState<Opened>()
-  const [failed, setFailed] = useState(false)
+// The engine keeps its place while it closes, which only needs the key until then.
+const release = (opened: Opened) => void setTimeout(opened.close)
 
-  useEffect(() => {
-    let closed = false
-    let opened: Opened | undefined
-    openToRead(account, file.id).then(result => {
-      if (closed) return result.close()
-      setOpened(opened = result)
-    }).catch(() => { if (!closed) setFailed(true) })
-    return () => {
-      closed = true
-      setOpened(undefined)
-      // The engine keeps its place while it closes, which only needs the key until then.
-      setTimeout(() => opened?.close())
-    }
-  }, [account, file.id])
-
+export default function Reader({ file }: { file: Entry }) {
+  const { opened, failed } = useOpened(file.id, openToRead, release)
+  const [damaged, setDamaged] = useState(false)
   const Engine = engines[formatOf(file)!]
   return <Suspense>
-    <Engine {...props} opened={opened} failed={failed} fail={() => setFailed(true)} />
+    <Engine file={file} opened={opened} failed={failed || damaged} fail={() => setDamaged(true)} />
   </Suspense>
 }

@@ -39,9 +39,11 @@ const chapters = ['Birinci Bölüm', 'İkinci Bölüm', 'Üçüncü Bölüm']
 /** A book that also tries to run scripts and to load a picture from another server. */
 export function epub() {
   const chapter = (title: string, index: number) => `<?xml version="1.0" encoding="utf-8"?>
-<html xmlns="http://www.w3.org/1999/xhtml"><head><title>${title}</title>
+<html xmlns="http://www.w3.org/1999/xhtml"><head><title>${title}</title><meta http-equiv="refresh" content="0;url=https://example.com/"/>
 <script>top.hacked = 'inline'</script><script src="book.js"></script></head>
 <body onload="top.hacked = 'handler'"><h1>${title}</h1>
+<iframe src="https://example.com/frame"></iframe>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="60" height="20"><a xlink:href="c2.xhtml"><rect width="60" height="20"/></a></svg>
 <img src="https://example.com/tracker.png" onerror="top.hacked = 'picture'" alt="" />
 ${Array.from({ length: 30 }, (_, i) => `<p>${i} Aşkın aldı benden beni, bana seni gerek seni. Ben yanarım dünü günü, bana seni gerek seni.${i === 20 && index === 1 ? ' Işıklı kelebek.' : ''}</p>`).join('\n')}
 </body></html>`

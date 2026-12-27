@@ -5,7 +5,8 @@ declare module "foliate-js/view.js" {
   export type Book = {
     dir?: "ltr" | "rtl";
     toc?: TocItem[] | null;
-    /** Says "load" for every file of the book, before it's used. */
+    sections: { createDocument: () => Promise<Document>; resolveHref?(href: string): string }[];
+    /** Says "load" for every file of the book, and "data" with what's in it, before it's used. */
     transformTarget?: EventTarget;
     destroy?(): void;
   };

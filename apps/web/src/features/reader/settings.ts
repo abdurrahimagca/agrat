@@ -1,6 +1,7 @@
-import { useMemo, useSyncExternalStore } from "react";
+import { useMemo } from "react";
+import { create } from "zustand";
+import { persist } from "zustand/middleware";
 import type { FontId } from "./fonts";
-import { Store, useStore } from "./store";
 import { type Theme, themeOf, type ThemeId } from "./themes";
 
 export type Layout = "scroll" | "one" | "two";
@@ -28,36 +29,31 @@ const defaults: Settings = {
   leading: 1.6,
   align: "original",
 };
-const key = "reader";
+const dark = matchMedia("(prefers-color-scheme: dark)");
 
-function saved(): Partial<Settings> {
-  try {
-    return JSON.parse(localStorage.getItem(key) ?? "{}");
-  } catch {
-    return {};
-  }
-}
+type State = Settings & { prefersDark: boolean };
 
 /** How files look while reading, the same for all of them. Kept in this browser. */
-const settings = new Store<Settings>({ ...defaults, ...saved() });
+export const useReaderSettings = create<State>()(
+  persist(() => ({ ...defaults, prefersDark: dark.matches }), {
+    name: "agrat-reader",
+    partialize: ({ prefersDark: _, ...settings }) => settings,
+  }),
+);
+dark.addEventListener("change", ({ matches: prefersDark }) =>
+  useReaderSettings.setState({ prefersDark }),
+);
+// Changed in another tab.
+window.addEventListener("storage", ({ key }) => {
+  if (key === "agrat-reader") void useReaderSettings.persist.rehydrate();
+});
 
-export function change(change: Partial<Settings>) {
-  settings.set(change);
-  localStorage.setItem(key, JSON.stringify(settings.now));
-}
+export const change = (change: Partial<Settings>) => useReaderSettings.setState(change);
 
-const dark = matchMedia("(prefers-color-scheme: dark)");
-function onScheme(listener: () => void) {
-  dark.addEventListener("change", listener);
-  return () => dark.removeEventListener("change", listener);
-}
+export const colorsOf = ({ theme, own, prefersDark }: State): Theme =>
+  themeOf(theme, own, prefersDark);
 
 export function useSettings(): Settings & { colors: Theme } {
-  const now = useStore(settings);
-  const prefersDark = useSyncExternalStore(onScheme, () => dark.matches);
-  // The same object until something changes, because a book is styled again for a new one.
-  return useMemo(
-    () => ({ ...now, colors: themeOf(now.theme, now.own, prefersDark) }),
-    [now, prefersDark],
-  );
+  const settings = useReaderSettings();
+  return useMemo(() => ({ ...settings, colors: colorsOf(settings) }), [settings]);
 }

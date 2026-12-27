@@ -18,6 +18,7 @@ test("finds text that runs over lines and pages of odd spaces", () => {
 test("places stay right after characters that fold into more or fewer", () => {
   expect(found("ﬁlm 😀 é son", "son")).toEqual(["son"]);
   expect(found("ﬁlm", "film")).toEqual(["ﬁlm"]);
+  expect(found("ﬁlm", "f")).toEqual(["ﬁ"]);
 });
 
 test("nothing is found for an empty query", () => {

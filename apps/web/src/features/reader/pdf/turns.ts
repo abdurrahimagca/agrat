@@ -24,6 +24,7 @@ export class Turns<Text> {
   #current = 1;
   #reading?: number;
   #timer?: ReturnType<typeof setTimeout>;
+  #busy = false;
   #stopped = false;
   readonly #waiting = new Map<number, Set<Waiting>>();
   readonly #done = new Map<number, Pending<Text>>();
@@ -46,6 +47,7 @@ export class Turns<Text> {
 
   /** The text of a page, once it's its turn. Never settles after `signal` is aborted. */
   want(page: number, signal: AbortSignal, anywhere = false): Promise<Text> {
+    if (signal.aborted) return new Promise(() => {});
     const done = this.#done.get(page) ?? pending<Text>();
     if (this.#done.has(page) && !this.#waiting.has(page) && this.#reading !== page)
       return done.promise;
@@ -71,12 +73,13 @@ export class Turns<Text> {
   }
 
   #later() {
-    if (this.#reading !== undefined || this.#stopped) return;
+    if (this.#busy || this.#stopped) return;
     clearTimeout(this.#timer);
     this.#timer = setTimeout(() => void this.#next(), this.rest);
   }
 
   async #next() {
+    this.#busy = true;
     while (!this.#stopped) {
       const distance = (page: number) => Math.abs(page - this.#current);
       const [page] = [...this.#waiting]
@@ -91,13 +94,18 @@ export class Turns<Text> {
       this.#reading = page;
       this.onReading(page);
       const done = this.#done.get(page)!;
-      await this.read(page).then(done.resolve, (error) => {
+      try {
+        const text = await this.read(page);
+        this.#reading = undefined;
+        done.resolve(text);
+      } catch (error) {
         // Another try when it's shown again.
+        this.#reading = undefined;
         this.#done.delete(page);
         done.reject(error);
-      });
-      this.#reading = undefined;
+      }
     }
+    this.#busy = false;
     this.onReading(undefined);
   }
 }

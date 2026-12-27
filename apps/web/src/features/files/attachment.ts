@@ -2,7 +2,7 @@ import { downloadChunk, progressChunk, uploadChunk } from "@agrat/api-client";
 import type { OpenAccount } from "@/features/auth/device";
 import { FileRecord, openFileKey } from "@/features/keys/file";
 import { chunk, edits, getRow, insertRow, newRow, type Row } from "./storage";
-import type { NewEntry } from "./useLibrary";
+import type { NewEntry } from "./entries";
 import { base64, bytes } from "./encoding";
 import { transferRequest } from "./timeout";
 

@@ -19,7 +19,7 @@ import {
   type Copy,
   type Row,
 } from "./storage";
-import type { NewEntry } from "./useLibrary";
+import type { NewEntry } from "./entries";
 
 const encoder = new TextEncoder();
 const decoder = new TextDecoder("utf-8", { fatal: true });

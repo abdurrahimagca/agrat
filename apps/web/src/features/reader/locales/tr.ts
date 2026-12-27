@@ -26,6 +26,7 @@ export default {
   noMatches: "Sonuç yok",
   searching: "Aranıyor…",
   scansLeft: "Okunacak taranmış sayfa: {{number}}",
+  scansUnread: "Okunamayan taranmış sayfa: {{number}}. Bazı sonuçlar eksik olabilir.",
   moreMatches: "Yalnızca ilk {{number}} sonuç gösteriliyor",
 
   theme: "Tema",

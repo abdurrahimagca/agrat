@@ -37,7 +37,8 @@ export function findIn(text: string, query: string): [number, number][] {
     start >= 0;
     start = folded.indexOf(wanted, start + wanted.length)
   )
-    found.push([at[start], at[start + wanted.length]]);
+    // All of "ﬁ", also when only its first letter was looked for.
+    found.push([at[start], at.find((place) => place > at[start + wanted.length - 1])!]);
   return found;
 }
 

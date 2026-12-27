@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useStore } from 'zustand'
+import { createStore } from 'zustand/vanilla'
 import { Button, IconButton } from '@/components/Button'
 import { MenuItem } from '@/components/Menu'
 import { SecretField } from '@/components/SecretField'
@@ -10,27 +12,29 @@ import { listen, listenToSwipes, press, type ReaderInput, wheelTurns } from '../
 import type { ReaderProps } from '../Reader'
 import { Search } from '../Search'
 import { useSettings } from '../settings'
-import { Store, useStore } from '../store'
 import { useControls } from '../useControls'
 import { initial, Pdf } from './pdf'
 import 'pdfjs-dist/legacy/web/pdf_viewer.css'
 import './PdfReader.css'
 
-const closed = new Store(initial)
+const closed = createStore(() => initial)
 
 export default function PdfReader(props: ReaderProps) {
   const { t } = useTranslation('reader')
   const { opened, failed, fail } = props
   const container = useRef<HTMLDivElement>(null)
   const [pdf, setPdf] = useState<Pdf>()
-  const { page, pages, zoom, fit, outline, password, reading } = useStore(pdf ?? closed)
+  const { page, pages, zoom, fit, outline, password, reading } = useStore(pdf?.state ?? closed)
   const { layout, colors } = useSettings()
-  const controls = useControls(props)
+  const controls = useControls(props.file.id, container)
   const inPages = layout !== 'scroll'
 
-  /** Whether the pages can't scroll, so moving on means another page. */
-  const fits = () => container.current!.scrollHeight <= container.current!.clientHeight + 1
-  const turnByWheel = useRef(wheelTurns(by => input.current.turn(by)))
+  /** Whether there's nothing left to scroll that way, so moving on means another page. */
+  function atEnd(by: 1 | -1) {
+    const { scrollTop, scrollHeight, clientHeight } = container.current!
+    return by > 0 ? scrollTop + clientHeight >= scrollHeight - 1 : scrollTop <= 0
+  }
+  const turnByWheel = useRef(wheelTurns(by => input.current.turn(by), atEnd))
   const input = useRef({} as ReaderInput & { turn: (by: 1 | -1) => void, swipe: (by: 1 | -1) => void })
   input.current = {
     turn: by => pdf?.turn(by),
@@ -45,12 +49,15 @@ export default function PdfReader(props: ReaderProps) {
       else if (byTouch) controls.toggle()
     },
     point: (y, byTouch) => controls.point(y, byTouch, container.current!.parentElement!.clientHeight),
-    wheel(event) { if (inPages && fits()) turnByWheel.current(event) },
-    key: event => press(event, (by, sideways) => {
-      const area = container.current!
-      if (sideways || (inPages && fits())) pdf?.turn(by)
-      else area.scrollBy({ top: by * area.clientHeight * 0.9, behavior: 'smooth' })
-    }),
+    wheel(event) { if (inPages) turnByWheel.current(event) },
+    key(event) {
+      if (event.key === 'Escape') return controls.back()
+      press(event, (by, sideways) => {
+        const area = container.current!
+        if (sideways || (inPages && atEnd(by))) pdf?.turn(by)
+        else area.scrollBy({ top: by * area.clientHeight * 0.9, behavior: 'smooth' })
+      })
+    },
   }
 
   useEffect(() => {
@@ -82,10 +89,8 @@ export default function PdfReader(props: ReaderProps) {
     }
   }, [opened])
 
-  useEffect(() => { if (pages) pdf!.setLayout(layout) }, [pdf, pages, layout])
-
   const heading = outline.findLast(heading => heading.page !== undefined && heading.page <= page)
-  return <Frame {...props} controls={controls} ready={pages > 0} failed={failed}
+  return <Frame {...props} onKey={event => input.current.key(event)} controls={controls} ready={pages > 0} failed={failed}
     items={<MenuItem icon="rotate" onClick={() => pdf!.rotate()}>{t('rotate')}</MenuItem>}
     panels={{
       appearance: () => <Appearance>

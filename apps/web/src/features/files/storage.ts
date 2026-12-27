@@ -5,8 +5,7 @@ import {
   type LockedFileKey,
 } from "@/features/keys/file";
 import type { OpenAccount } from "@/features/auth/device";
-import { type Entry, reachable } from "./entries";
-import type { NewEntry } from "./useLibrary";
+import { type Entry, type NewEntry, reachable } from "./entries";
 
 import type { SyncHead } from "@agrat/api-client";
 
@@ -413,16 +412,11 @@ export async function putReading(
 }
 
 export async function deleteLocalFiles(owner: string) {
-  const db = await connect();
-  await new Promise<void>((resolve, reject) => {
-    const tx = db.transaction("chunks", "readwrite");
-    tx.objectStore("chunks").delete(IDBKeyRange.bound([owner], [owner, []]));
-    tx.oncomplete = () => resolve();
-    tx.onabort = () => reject(tx.error);
+  const all = IDBKeyRange.bound([owner], [owner, []]);
+  await transaction(await connect(), "readwrite", (store) => {
+    store.transaction.objectStore("chunks").delete(all);
+    return store.delete(all);
   });
-  await transaction(await connect(), "readwrite", (store) =>
-    store.delete(IDBKeyRange.bound([owner], [owner, []])),
-  );
 }
 
 // Read and compare in the same transaction as the write. Never hold IndexedDB

@@ -13,26 +13,85 @@ const longestSide = 3500;
 /** The engine takes about 250 MB of memory, so it goes away when there's nothing to read. */
 const idle = 20_000;
 
-/** Tesseract, which is WebAssembly in a web worker. Its files load with the first scanned page. */
-async function startEngine() {
-  const { createWorker, OEM, PSM } = await import("tesseract.js");
-  const engine = await createWorker(languages, OEM.LSTM_ONLY, {
-    workerPath,
-    workerBlobURL: false,
-    corePath: "/tesseract",
-    langPath: "/tesseract",
-    // The service worker keeps them.
-    cacheMethod: "none",
-  });
-  await engine.setParameters({
-    // Finds columns. Otherwise a line would run through all of them.
-    tessedit_pageseg_mode: PSM.AUTO,
-    // Compares ink with the paper around it. Otherwise it reads letters in the paper's grain.
-    thresholding_method: "2",
-    // Otherwise it guesses, and says so in the console for every page.
-    user_defined_dpi: "300",
-  } as Parameters<Worker["setParameters"]>[0]);
-  return engine;
+/** Longer than any page or download takes, unless something is stuck. */
+const patience = 120_000;
+
+/** Reading can't go on, for this page and the others. */
+export class EngineError extends Error {}
+
+/**
+ * Tesseract, which is WebAssembly in a web worker. Its files load with the first scanned page.
+ * On its own it never says that a download failed or that the worker crashed.
+ */
+class Engine {
+  #thread?: globalThis.Worker;
+  #fail!: (reason: unknown) => void;
+  readonly #failed = new Promise<never>((_, reject) => (this.#fail = reject));
+  readonly #ready: Promise<Worker>;
+
+  constructor() {
+    this.#failed.catch(() => {});
+    this.#ready = this.#start();
+    this.#ready.catch(() => {});
+  }
+
+  async #start() {
+    const { createWorker, OEM, PSM } = await import("tesseract.js");
+    // It only hands over the worker once everything loaded, so there'd be no way to end a stuck one.
+    const Plain = globalThis.Worker;
+    const keep = (thread: globalThis.Worker) => (this.#thread = thread);
+    globalThis.Worker = class extends Plain {
+      constructor(...options: ConstructorParameters<typeof Plain>) {
+        super(...options);
+        keep(this);
+      }
+    };
+    let starting;
+    try {
+      starting = createWorker(languages, OEM.LSTM_ONLY, {
+        workerPath,
+        workerBlobURL: false,
+        corePath: `${ENGINES}/tesseract`,
+        langPath: `${ENGINES}/tesseract`,
+        // The service worker keeps them.
+        cacheMethod: "none",
+        errorHandler: (error: unknown) => this.#fail(error),
+      });
+    } finally {
+      globalThis.Worker = Plain;
+    }
+    const worker = await starting;
+    await worker.setParameters({
+      // Finds columns. Otherwise a line would run through all of them.
+      tessedit_pageseg_mode: PSM.AUTO,
+      // Compares ink with the paper around it. Otherwise it reads letters in the paper's grain.
+      thresholding_method: "2",
+      // Otherwise it guesses, and says so in the console for every page.
+      user_defined_dpi: "300",
+    } as Parameters<Worker["setParameters"]>[0]);
+    return worker;
+  }
+
+  async #inTime<Value>(work: Promise<Value>) {
+    const timer = setTimeout(() => this.#fail(new Error("Took too long")), patience);
+    try {
+      return await Promise.race([work, this.#failed]);
+    } catch (cause) {
+      this.end();
+      throw new EngineError("Can't recognize text", { cause });
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  start = () => this.#inTime(this.#ready);
+  read = (picture: HTMLCanvasElement) =>
+    this.#inTime(this.#ready.then((worker) => worker.recognize(picture, {}, { blocks: true, text: false })));
+
+  end() {
+    this.#fail(new Error("Ended"));
+    this.#thread?.terminate();
+  }
 }
 
 const hasText = ({ items }: Pick<TextContent, "items">) =>
@@ -46,7 +105,7 @@ const hasText = ({ items }: Pick<TextContent, "items">) =>
 export class Scans {
   readonly #turns: Turns<TextContent>;
   readonly #stop = new AbortController();
-  #engine?: Promise<Worker>;
+  #engine?: Engine;
   #idle?: ReturnType<typeof setTimeout>;
   readonly #known = new Map<number, TextContent>();
 
@@ -137,19 +196,21 @@ export class Scans {
   }
 
   async #read(number: number): Promise<TextContent> {
+    // First, because without it there's no use in drawing the page.
+    const engine = (this.#engine ??= new Engine());
     const page = await this.document.getPage(number);
-    const { width, height } = page.getViewport({ scale: 1 });
-    const viewport = page.getViewport({ scale: longestSide / Math.max(width, height) });
     const canvas = document.createElement("canvas");
-    canvas.width = viewport.width;
-    canvas.height = viewport.height;
     try {
+      await engine.start();
+      this.#stop.signal.throwIfAborted();
+      const { width, height } = page.getViewport({ scale: 1 });
+      const viewport = page.getViewport({ scale: longestSide / Math.max(width, height) });
+      canvas.width = viewport.width;
+      canvas.height = viewport.height;
       await page.render({ canvas, viewport }).promise;
       // The picture may be blank then.
       this.#stop.signal.throwIfAborted();
-      this.#engine ??= startEngine();
-      const engine = await this.#engine;
-      const { data } = await engine.recognize(canvas, {}, { blocks: true, text: false });
+      const { data } = await engine.read(canvas);
       this.#stop.signal.throwIfAborted();
       const text = toTextContent(data.blocks ?? [], viewport);
       this.#known.set(number, text);
@@ -160,15 +221,15 @@ export class Scans {
       this.#endEngine();
       throw error;
     } finally {
-      // Frees its memory right away.
+      // Frees their memory right away. pdf.js keeps the pictures of a page it's still drawing.
       canvas.width = canvas.height = 0;
+      page.cleanup();
     }
   }
 
   #endEngine() {
     clearTimeout(this.#idle);
-    // It may have never started.
-    this.#engine?.then((engine) => engine.terminate()).catch(() => {});
+    this.#engine?.end();
     this.#engine = undefined;
   }
 }

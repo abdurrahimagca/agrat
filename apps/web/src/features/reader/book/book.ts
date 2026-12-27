@@ -1,10 +1,13 @@
-import { makeBook, type Place, type TocItem, type View } from "foliate-js/view.js";
+import {
+  type Book as Content,
+  makeBook,
+  type Place, type TocItem, type View } from "foliate-js/view.js";
+import { createStore } from "zustand/vanilla";
 import { listen, type ReaderInput } from "../input";
 import type { Opened } from "../opened";
 import type { Found } from "../Search";
-import type { Settings } from "../settings";
-import { Store } from "../store";
-import type { Theme } from "../themes";
+import { colorsOf, useReaderSettings } from "../settings";
+import { clean, followLinks, isPage } from "./clean";
 import { bookStyles } from "./styles";
 import { hideTaps } from "./taps";
 
@@ -13,6 +16,7 @@ type State = {
   open: boolean;
   /** From 0 to 1. */
   progress: number;
+  /** Where the open chapter starts. */
   chapter?: string;
   chapters: Chapter[];
   /** Pages with a fixed look, like in a picture book. Fonts and columns don't apply. */
@@ -32,12 +36,20 @@ const chaptersOf = (items: TocItem[] = [], depth = 0): Chapter[] =>
     ...chaptersOf(subitems ?? [], depth + 1),
   ]);
 
+function openOutside(address: string) {
+  // Otherwise the other site could reach back into this window.
+  if (/^(https?|mailto):/i.test(address)) open(address, "_blank", "noopener,noreferrer");
+}
+
 /** An open EPUB, on top of foliate-js. */
-export class Book extends Store<State> {
+export class Book {
+  readonly state = createStore<State>(() => initial);
+  #book?: Content;
   #view?: View;
   #closed = false;
   #scrolls = false;
   #place?: string;
+  #unsubscribe = () => {};
   /** Remembers the place now instead of in a moment. */
   keep = () => {};
 
@@ -45,31 +57,48 @@ export class Book extends Store<State> {
     private readonly sheet: HTMLElement,
     private readonly area: HTMLElement,
     private readonly input: () => ReaderInput,
-  ) {
-    super(initial);
+  ) {}
+  get #now() {
+    return this.state.getState();
   }
 
-  async open(opened: Opened, settings: Settings, colors: Theme) {
+  async open(opened: Opened) {
+    // Other formats open too, by what's in them. This one was checked.
+    const start = new Uint8Array(await opened.blob.slice(0, 2).arrayBuffer());
+    if (String.fromCharCode(...start) !== "PK") throw new Error("Not an EPUB");
     const book = await makeBook(new File([opened.blob], "book.epub"));
     if (this.#closed) return book.destroy?.();
+    this.#book = book;
     // The server's security policy stops scripts too. Without them there's also nothing to load.
     book.transformTarget?.addEventListener("load", (event) => {
       const { detail } = event as CustomEvent<{ isScript: boolean; allow: boolean }>;
       if (detail.isScript) detail.allow = false;
     });
+    book.transformTarget?.addEventListener("data", (event) => {
+      const { detail } = event as CustomEvent<{ data: unknown; type: string }>;
+      detail.data = Promise.resolve(detail.data).then((data) => {
+        // It would stay in memory, because the book already let go of its files.
+        if (this.#closed) throw new Error("Closed");
+        return typeof data === "string" && isPage(detail.type) ? clean(data, detail.type) : data;
+      });
+    });
     const view = document.createElement("foliate-view") as View;
     this.#view = view;
     view.addEventListener("load", (event) => {
-      const { doc } = (event as CustomEvent<{ doc: Document }>).detail;
+      const { doc, index } = (event as CustomEvent<{ doc: Document; index: number }>).detail;
       listen(doc, this.area, this.input);
       hideTaps(doc, () => !this.#scrolls);
+      const section = book.sections[index];
+      followLinks(doc, section.createDocument, (address) => {
+        if (/^[a-z][a-z\d+.-]*:/i.test(address)) return openOutside(address);
+        void view.goTo(section.resolveHref?.(address) ?? address);
+      });
     });
     hideTaps(view, () => !this.#scrolls);
-    // Otherwise the other site could reach back into this window.
     view.addEventListener("external-link", (event) => {
       event.preventDefault();
       const { href_ } = (event as CustomEvent<{ href_: string }>).detail;
-      if (/^(https?|mailto):/i.test(href_)) open(href_, "_blank", "noopener,noreferrer");
+      openOutside(href_);
     });
     let keeping: ReturnType<typeof setTimeout>;
     this.keep = () => {
@@ -80,9 +109,9 @@ export class Book extends Store<State> {
     };
     view.addEventListener("relocate", (event) => {
       const { cfi, fraction, tocItem } = (event as CustomEvent<Place>).detail;
-      this.set({ progress: fraction, chapter: tocItem?.label?.trim() });
+      this.state.setState({ progress: fraction, chapter: tocItem?.href });
       this.#showProgress();
-      if (!this.now.open) return;
+      if (!this.#now.open) return;
       this.#place = cfi;
       clearTimeout(keeping);
       keeping = setTimeout(this.keep, 500);
@@ -90,23 +119,28 @@ export class Book extends Store<State> {
     this.sheet.append(view);
     await view.open(book);
     if (this.#closed) return;
-    this.set({ fixed: view.isFixedLayout, chapters: chaptersOf(book.toc ?? []) });
-    this.look(settings, colors);
+    this.state.setState({ fixed: view.isFixedLayout, chapters: chaptersOf(book.toc ?? []) });
+    this.#look();
+    this.#unsubscribe = useReaderSettings.subscribe(() => this.#look());
     await view.init({ lastLocation: opened.place, showTextStart: true });
-    if (!this.#closed) this.set({ open: true });
+    if (!this.#closed) this.state.setState({ open: true });
   }
 
   close() {
     this.keep();
     this.#closed = true;
-    const view = this.#view;
-    if (!view) return;
-    view.close();
-    view.remove();
-    view.book?.destroy?.();
+    this.#unsubscribe();
+    try {
+      this.#view?.close();
+    } catch {
+      // It can't before its first chapter is there.
+    }
+    this.#view?.remove();
+    this.#book?.destroy?.();
   }
 
-  look(settings: Settings, colors: Theme) {
+  #look() {
+    const settings = useReaderSettings.getState();
     const view = this.#view;
     if (!view?.renderer || view.isFixedLayout) return;
     const { layout } = settings;
@@ -125,14 +159,14 @@ export class Book extends Store<State> {
     for (const [name, value] of Object.entries(attributes))
       if (renderer.getAttribute(name) !== value) renderer.setAttribute(name, value);
     renderer.toggleAttribute("animated", !matchMedia("(prefers-reduced-motion: reduce)").matches);
-    renderer.setStyles?.(bookStyles(settings, colors));
+    renderer.setStyles?.(bookStyles(settings, colorsOf(settings)));
     this.#showProgress();
   }
 
   /** At the foot of the page, like in a printed book. */
   #showProgress() {
     const feet = this.#view?.renderer?.feet;
-    if (feet?.length) feet.at(-1)!.textContent = `${Math.round(this.now.progress * 100)}%`;
+    if (feet?.length) feet.at(-1)!.textContent = `${Math.round(this.#now.progress * 100)}%`;
   }
 
   turn(by: 1 | -1, sideways: boolean) {

@@ -9,7 +9,7 @@ export type ReaderInput = {
 };
 
 const edge = 0.2;
-const interactive = "a, button, input, select, textarea, audio, video";
+const interactive = "a, button, input, select, textarea, audio, video, .reader-bar, form";
 
 /** Where an event is in the area: x as a fraction of the width, y in pixels. */
 function placeOf(event: MouseEvent, area: HTMLElement) {
@@ -59,7 +59,8 @@ export function listen(
     options,
   );
   on("wheel", (e) => input().wheel(e), options);
-  on("keydown", (e) => input().key(e), { signal });
+  // On the page itself `Frame` hears them, wherever the focus is.
+  if (!target.ownerDocument) on("keydown", (e) => input().key(e), { signal });
 }
 
 /** Only the keys that scroll and turn pages everywhere. They keep their meaning in fields and menus. */
@@ -89,8 +90,9 @@ export function press(
 export function listenToSwipes(target: HTMLElement, turn: (by: 1 | -1) => void, signal: AbortSignal) {
   const options = { passive: true, signal };
   let start: { x: number; y: number; time: number } | undefined;
-  target.addEventListener("touchstart", ({ touches: [touch, second], timeStamp: time }) => {
-    start = second ? undefined : { x: touch.clientX, y: touch.clientY, time };
+  target.addEventListener("touchstart", ({ touches: [touch, second], target, timeStamp: time }) => {
+    const isControl = (target as Element).closest(interactive);
+    start = second || isControl ? undefined : { x: touch.clientX, y: touch.clientY, time };
   }, options);
   target.addEventListener("touchend", ({ changedTouches: [touch], timeStamp }) => {
     if (!start || document.getSelection()?.type === "Range") return;
@@ -102,14 +104,34 @@ export function listenToSwipes(target: HTMLElement, turn: (by: 1 | -1) => void, 
   }, options);
 }
 
-/** One page for each turn of the wheel, however long a trackpad keeps gliding. */
-export function wheelTurns(turn: (by: 1 | -1) => void) {
+/** A trackpad pauses for less than this while it glides. */
+const glide = 150;
+
+/**
+ * One page for each turn of the wheel, however long a trackpad keeps gliding. `atEnd` says
+ * whether there's nothing left to scroll that way. Arriving there doesn't turn the page yet.
+ */
+export function wheelTurns(turn: (by: 1 | -1) => void, atEnd: (by: 1 | -1) => boolean) {
+  let last = -Infinity;
   let turned = -Infinity;
-  return ({ ctrlKey, metaKey, deltaY }: WheelEvent) => {
+  let size = 0;
+  let isNew = true;
+  return ({ ctrlKey, metaKey, deltaY }: Pick<WheelEvent, "ctrlKey" | "metaKey" | "deltaY">) => {
+    if (ctrlKey || metaKey) return;
     // Not the event's own time: each chapter's frame has another clock.
     const now = performance.now();
-    if (ctrlKey || metaKey || Math.abs(deltaY) < 10 || now - turned < 400) return;
+    const before = size;
+    size = Math.abs(deltaY);
+    if (now - last > glide) isNew = true;
+    last = now;
+    if (size < 10) return;
+    const by = deltaY > 0 ? 1 : -1;
+    // A glide only gets slower. A mouse wheel has the same large steps, and a new push is faster.
+    const isAgain = now - turned > 400 && (size > before * 1.5 + 10 || (size >= 100 && size === before));
+    if (!isNew && !isAgain) return;
+    isNew = false;
+    if (!atEnd(by)) return;
     turned = now;
-    turn(deltaY > 0 ? 1 : -1);
+    turn(by);
   };
 }

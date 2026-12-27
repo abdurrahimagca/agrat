@@ -42,6 +42,10 @@ The app is in `apps/web/src`:
 - `app` has the pages (`router.tsx`), the sidebar and the styles every screen shares.
 - `features` has a folder for each part: `auth`, `settings`, `files`, `notes`, `reader` and `keys`. Its screens,
   logic, styles, texts and tests are all in there.
+- [Zustand](https://zustand.docs.pmnd.rs) stores hold what's on screen: `files/library.ts` the files,
+  `files/layout.ts` the sidebar and focus mode, `reader/settings.ts` how files look. Only the
+  last two are partly kept in localStorage, because file names are secret. The text of a note is
+  never in a store. It stays in its Loro document.
 - `components` are the shared ones, built on [Base UI](https://base-ui.com) and styled with
   the design tokens. `Icon.tsx` is the only file that imports [Hugeicons](https://hugeicons.com).
 - `i18n` sets up [i18next](https://www.i18next.com). The app is in English and Turkish, and starts
@@ -119,7 +123,7 @@ Each browser remembers the last acknowledged revision and any upload still
 awaiting acknowledgement. A stale write triggers another comparison. If both
 devices changed the same note, the browser imports the two encrypted
 snapshots into Loro after decrypting them locally. Notes use one Loro text
-named `body`. The first edit migrates plain text, using the file ID
+named `body`. Opening it migrates plain text, using the file ID
 as the shared origin. The encrypted JSON contains that origin and the Base64
 Loro snapshot alongside the current text. The history in the snapshot can
 include previously deleted text. Each sync transfers a full snapshot, so
@@ -183,20 +187,23 @@ and key rotation will need additional protocol support.
 
 `features/reader` shows PDFs with [PDF.js](https://mozilla.github.io/pdf.js/) and EPUBs with
 [foliate-js](https://github.com/johnfactotum/foliate-js). `engines.ts` adds the files these
-load by themselves to the build. The service worker caches the larger ones when they're first used.
+load by themselves to the build, in a folder named after their content. The service worker caches
+the larger ones when they're first used, and keeps them when only the app changes.
 
 A scanned page is shown right away. [Tesseract](https://github.com/naptha/tesseract.js) then
 reads its text in a worker on the device, in English and Turkish, one page at a time and
 starting with the page on screen. Other pages are only read when they're opened or for a search.
 The first scan loads about 9 MB, so open one online before reading scans offline.
+A page that already has some real text, like a stamp, isn't read. Pages scanned sideways are read badly.
 
 The place in a file and the text of its scanned pages are encrypted with the file's key, as
 content records 3 and 4. They stay on the device and are deleted with the file. They don't sync yet.
 
 An EPUB is a set of web pages, shown in frames with the app's own origin. The
-`Content-Security-Policy` in `apps/api/src/lib.rs` keeps their scripts from running and their
-pictures from loading from other servers. Send the same header if something else serves the app.
-The development server doesn't send it, so only open books you trust there.
+policy in `apps/web/content-security-policy.txt` keeps their scripts from running and their
+pictures from loading from other servers. It's in `index.html`, also in development, and the API
+sends it as a header. `features/reader/book/clean.ts` takes out what would connect to another
+server before the policy is asked. This was only tested in Chromium.
 
 ## Rust API
 

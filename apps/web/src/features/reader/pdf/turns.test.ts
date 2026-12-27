@@ -78,6 +78,19 @@ test("a page that failed can be tried again", async () => {
   const { signal } = new AbortController();
   await expect(turns.want(1, signal)).rejects.toThrow("No memory");
   expect(await turns.want(1, signal)).toBe("text");
+
+  // Also right away.
+  tries = 0;
+  expect(await turns.want(2, signal).catch(() => turns.want(2, signal))).toBe("text");
+});
+
+test("a page nobody wants anymore isn't read", async () => {
+  const { read, show, turns } = setup();
+  const stop = new AbortController();
+  stop.abort();
+  void turns.want(1, stop.signal);
+  await show(2).text;
+  expect(read).toEqual([2]);
 });
 
 test("stops with the file", async () => {

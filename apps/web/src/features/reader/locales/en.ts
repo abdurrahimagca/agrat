@@ -23,6 +23,7 @@ export default {
   noMatches: "No matches",
   searching: "Searching…",
   scansLeft: "Scanned pages left to read: {{number}}",
+  scansUnread: "Scanned pages that couldn’t be read, so matches may be missing: {{number}}",
   moreMatches: "Only the first {{number}} are shown",
 
   theme: "Theme",

@@ -43,7 +43,7 @@ async fn ready_after_migration(pool: PgPool) {
 async fn unknown_api_paths_and_assets_are_not_pages() {
     let pool = PgPool::connect_lazy("postgres://localhost/agrat").unwrap();
     pool.close().await;
-    for path in ["/auth/missing", "/assets/missing.js"] {
+    for path in ["/auth/missing", "/assets/missing.js", "/engines/missing.js"] {
         assert_eq!(get_status(&pool, path).await, StatusCode::NOT_FOUND);
     }
 }

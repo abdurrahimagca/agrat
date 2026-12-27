@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useStore } from 'zustand'
+import { createStore } from 'zustand/vanilla'
 import { Appearance } from '../Appearance'
 import { Contents } from '../Contents'
 import { Frame } from '../Frame'
@@ -7,12 +9,11 @@ import { listen, press, type ReaderInput, wheelTurns } from '../input'
 import type { ReaderProps } from '../Reader'
 import { Search } from '../Search'
 import { useSettings } from '../settings'
-import { Store, useStore } from '../store'
 import { useControls } from '../useControls'
 import { Book, initial } from './book'
 import './BookReader.css'
 
-const closed = new Store(initial)
+const closed = createStore(() => initial)
 
 export default function BookReader(props: ReaderProps) {
   const { t } = useTranslation('reader')
@@ -20,13 +21,12 @@ export default function BookReader(props: ReaderProps) {
   const area = useRef<HTMLDivElement>(null)
   const sheet = useRef<HTMLDivElement>(null)
   const [book, setBook] = useState<Book>()
-  const { open, progress, chapter, chapters, fixed } = useStore(book ?? closed)
-  const settings = useSettings()
-  const { layout, colors } = settings
-  const controls = useControls(props)
+  const { open, progress, chapter, chapters, fixed } = useStore(book?.state ?? closed)
+  const { layout } = useSettings()
+  const controls = useControls(props.file.id, area)
   const inPages = layout !== 'scroll' || fixed
 
-  const turnByWheel = useRef(wheelTurns(by => input.current.turn(by)))
+  const turnByWheel = useRef(wheelTurns(by => input.current.turn(by), () => true))
   const input = useRef({} as ReaderInput & { turn: (by: 1 | -1) => void })
   input.current = {
     turn: by => book?.turn(by, false),
@@ -38,6 +38,7 @@ export default function BookReader(props: ReaderProps) {
     point: (y, byTouch) => controls.point(y, byTouch, area.current!.clientHeight),
     wheel(event) { if (inPages) turnByWheel.current(event) },
     key(event) {
+      // The page around a chapter doesn't hear its keys.
       if (event.key === 'Escape') controls.back()
       else press(event, (by, sideways) => book?.turn(by, sideways))
     },
@@ -49,7 +50,7 @@ export default function BookReader(props: ReaderProps) {
     setBook(book)
     const stop = new AbortController()
     const { signal } = stop
-    book.open(opened, settings, colors).catch(error => {
+    book.open(opened).catch(error => {
       if (signal.aborted) return
       console.error(error)
       fail()
@@ -64,14 +65,12 @@ export default function BookReader(props: ReaderProps) {
     }
   }, [opened])
 
-  useEffect(() => { if (open) book!.look(settings, colors) }, [book, open, settings])
-
-  return <Frame {...props} controls={controls} ready={open} failed={failed}
+  return <Frame {...props} onKey={event => input.current.key(event)} controls={controls} ready={open} failed={failed}
     panels={{
       appearance: () => <Appearance text={!fixed} layout={!fixed} />,
       search: () => <Search search={(query, signal, onFound) => book!.search(query, signal, '#fe5000', onFound)}
         stop={() => book!.stopSearch()} />,
-      contents: chapters.length ? () => <Contents items={chapters} current={chapters.find(({ label }) => label === chapter)}
+      contents: chapters.length ? () => <Contents items={chapters} current={chapters.find(({ href }) => href && href === chapter)}
         open={chapter => {
           controls.closePanel()
           book!.goToChapter(chapter)

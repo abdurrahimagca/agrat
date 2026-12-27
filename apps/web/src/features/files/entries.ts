@@ -9,6 +9,14 @@ export type Entry = {
   uploading?: boolean;
 };
 
+export type NewEntry = {
+  parent: string;
+  kind: Entry["kind"];
+  size?: number;
+  mime?: string;
+  name: string;
+};
+
 /** Always there, on every device. They can't be renamed, moved or deleted. */
 export const roots = ["inbox", "library"] as const;
 

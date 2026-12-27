@@ -1,37 +1,31 @@
 import { useTranslation } from 'react-i18next'
 import { IconButton } from '@/components/Button'
-import type { Act } from '@/features/files/EntryActions'
+import { closeDrawer, showSidebar } from '@/features/files/layout'
+import { showNew, useLibrary } from '@/features/files/library'
+import { syncNow } from '@/features/files/syncing'
 import { FileTree } from '@/features/files/FileTree'
 import { Uploads } from '@/features/files/Uploads'
-import type { Library } from '@/features/files/useLibrary'
 import { Home } from './Home'
 import { SpaceMenu } from './SpaceMenu'
 import './Sidebar.css'
 
-type Props = {
-  library: Library
-  showNew: () => void
-  act: Act
-  /** After following a link in it. */
-  onLeave: () => void
-  close: () => void
-}
-
-export function Sidebar({ library, showNew, act, onLeave, close }: Props) {
+export function Sidebar() {
   const { t } = useTranslation(['app', 'files'])
+  const state = useLibrary(({ state }) => state)
+  const status = useLibrary(({ status }) => status)
   return <aside>
     <header>
-      <Home onClick={onLeave} />
-      <IconButton icon="plus" disabled={library.state !== 'ready'} label={t('files:new')} onClick={showNew} />
+      <Home onClick={closeDrawer} />
+      <IconButton icon="plus" disabled={state !== 'ready'} label={t('files:new')} onClick={showNew} />
     </header>
-    <FileTree library={library} onOpen={onLeave} act={act} />
-    <Uploads library={library} />
-    <button className="sync meta" type="button" title={t('files:syncNow')} onClick={library.sync.manual}>
-      {t(`files:${library.sync.status}`)}
+    <FileTree />
+    <Uploads />
+    <button className="sync meta" type="button" title={t('files:syncNow')} onClick={syncNow}>
+      {t(`files:${status}`)}
     </button>
     <footer>
-      <SpaceMenu onLeave={onLeave} />
-      <IconButton icon="sidebar" label={t('closeSidebar')} onClick={close} />
+      <SpaceMenu />
+      <IconButton icon="sidebar" label={t('closeSidebar')} onClick={() => showSidebar(false)} />
     </footer>
   </aside>
 }

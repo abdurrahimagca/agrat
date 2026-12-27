@@ -426,7 +426,7 @@ async function syncDevices(
   await pick('Page.pdf', 'application/pdf', await b.pdf())
   await b.locator('.page canvas').waitFor()
   console.log('Passed Loro merge, encrypted upload resume and two-device download')
-  await readFiles(b, pick, () => unlock(b, account.password))
+  await readFiles(b, pick, (page = b) => unlock(page, account.password))
   await a.close()
   await b.close()
 }

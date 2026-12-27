@@ -1,37 +1,49 @@
 import { maxSize } from './attachment'
 import { useState, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useNavigate } from '@tanstack/react-router'
 import { Form } from '@base-ui/react/form'
 import { Input } from '@base-ui/react/input'
 import { Button } from '@/components/Button'
 import { Icon } from '@/components/Icon'
 import { Modal } from '@/components/Modal'
-import type { Entry } from './entries'
+import type { NewEntry } from './entries'
 import { FolderSelect } from './FolderSelect'
-import type { NewEntry } from './useLibrary'
+import { showSidebar } from './layout'
+import { addEntry, useEntries, useLibrary } from './library'
 import './NewDialog.css'
 
-type ChoicesProps = {
-  entries: Entry[]
-  /** The folder chosen at first. */
-  folder: string
-  add: (entry: NewEntry, upload?: File) => Promise<void>
-}
+const setOpen = (creating: boolean) => useLibrary.setState({ creating })
 
-function Choices({ entries, folder, add }: ChoicesProps) {
+function Choices({ folder }: { folder: string }) {
   const { t } = useTranslation('files')
+  const entries = useEntries()
+  const navigate = useNavigate()
   const [parent, setParent] = useState(folder)
   const [kind, setKind] = useState<'note' | 'folder'>()
   const picker = useRef<HTMLInputElement>(null)
   const [tooLarge, setTooLarge] = useState(false)
   const [saving, setSaving] = useState(false)
   const [failed, setFailed] = useState(false)
+
+  async function add(created: NewEntry, upload?: File) {
+    setSaving(true)
+    try {
+      const { id, kind } = await addEntry(created, upload)
+      setOpen(false)
+      if (kind === 'folder') showSidebar(true)
+      else void navigate({ to: '/files/$id', params: { id } })
+    } catch {
+      setSaving(false)
+      setFailed(true)
+    }
+  }
+
   return <Form className="new" onSubmit={e => {
     e.preventDefault()
     const name = String(new FormData(e.currentTarget).get('name')).trim()
     if (!kind || !name || saving) return
-    setSaving(true)
-    add({ parent, kind, name }).catch(() => { setSaving(false); setFailed(true) })
+    void add({ parent, kind, name })
   }}>
     <FolderSelect entries={entries} value={parent} onChange={setParent} />
     {kind ? <div className="name">
@@ -46,9 +58,7 @@ function Choices({ entries, folder, add }: ChoicesProps) {
         if (!file || saving) return
         setTooLarge(file.size > maxSize)
         if (file.size > maxSize) return
-        setSaving(true)
-        add({ parent, kind: 'attachment', name: file.name }, file)
-          .catch(() => { setSaving(false); setFailed(true) })
+        void add({ parent, kind: 'attachment', name: file.name }, file)
       }} />
       <Button disabled={saving} onClick={() => picker.current?.click()}><Icon name="upload" />{t(saving ? 'encrypting' : 'upload')}</Button>
     </div>}
@@ -57,9 +67,9 @@ function Choices({ entries, folder, add }: ChoicesProps) {
   </Form>
 }
 
-type Props = ChoicesProps & { open: boolean, setOpen: (open: boolean) => void }
-
-export function NewDialog({ open, setOpen, ...choices }: Props) {
+/** Shows up when `showNew` was called. New files go into `folder` unless another one is chosen. */
+export function NewDialog({ folder }: { folder: string }) {
   const { t } = useTranslation('files')
-  return <Modal open={open} setOpen={setOpen} label={t('new')}><Choices {...choices} /></Modal>
+  const open = useLibrary(({ creating }) => creating)
+  return <Modal open={open} setOpen={setOpen} label={t('new')}><Choices folder={folder} /></Modal>
 }

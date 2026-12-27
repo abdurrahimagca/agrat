@@ -1,0 +1,27 @@
+import { useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import { useChangePassword } from '@agrat/api-client'
+import { SecretField } from '@/components/SecretField'
+import { keepLockedKey, lockedKey } from '@/features/auth/session'
+import { lockWithNewPassword } from '@/features/keys/account'
+import { checkGuessable, suggestPassphrase } from '@/features/keys/passphrase'
+import { ConfirmScreen } from './ConfirmScreen'
+import { useAccount } from './useAccount'
+
+export function ChangePassword() {
+  const { t } = useTranslation('settings')
+  const { username, back } = useAccount()
+  const change = useChangePassword()
+  const [next, setNext] = useState('')
+  return <ConfirmScreen title={t('changePassword')} username={username} back={back}
+    submit={async ({ password, code }) => {
+      await checkGuessable(next, [username])
+      const keys = await lockWithNewPassword(username, password, next, lockedKey())
+      await change.mutateAsync({ data: { ...keys, totp_code: code } })
+      keepLockedKey(keys.locked_account_key)
+      back()
+    }}>
+    <SecretField name="next" label={t('newPassword')} autoComplete="new-password" minLength={12} value={next}
+      onValueChange={setNext} suggest={async () => setNext(await suggestPassphrase())} />
+  </ConfirmScreen>
+}

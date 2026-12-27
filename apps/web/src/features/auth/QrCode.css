@@ -1,0 +1,3 @@
+/* Always dark on light, or some cameras can't read it. */
+.qr { background: white; color: black; border: 1px solid var(--rule); border-radius: var(--radius); align-self: center }
+.qr svg { display: block; width: var(--menu-w); height: var(--menu-w); fill: currentColor }

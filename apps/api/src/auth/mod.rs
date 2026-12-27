@@ -2,7 +2,7 @@
 //!
 //! Clients stretch passwords with Argon2id and separate login and unlocking
 //! keys. Recovery requires a kit credential and a second credential derived
-//! from the kit plus a secret phrase. See apps/web/password.ts and recovery.ts. Only derived
+//! from the kit plus a secret phrase. See apps/web/src/features/keys. Only derived
 //! credentials cross the network. The server cannot enforce phrase strength.
 //!
 //! Recovery replaces credentials and sessions only after TOTP enrollment.

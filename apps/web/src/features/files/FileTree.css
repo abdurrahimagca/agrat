@@ -1,0 +1,8 @@
+nav { flex: 1; overflow: auto; padding: var(--s-2) }
+nav > div + div { margin-top: var(--s-4) }
+nav button, nav a { width: 100%; justify-content: flex-start; padding: 0 var(--s-1); text-align: left }
+nav > div > button { font-weight: 600 }
+nav a { padding-left: 28px }
+nav [aria-current=page] { background: var(--active); font-weight: 600 }
+nav [aria-expanded=false] .icon { transform: rotate(-90deg) }
+.branch { margin-left: var(--s-3); padding-left: 3px; border-left: 1px solid var(--rule) }

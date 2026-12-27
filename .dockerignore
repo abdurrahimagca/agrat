@@ -1,0 +1,9 @@
+.git
+.github
+.claude
+.orca
+**/.env*
+**/node_modules
+**/dist
+**/target
+apps/web/src/generated

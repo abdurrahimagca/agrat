@@ -10,6 +10,7 @@ pub(crate) use api::{
 use crate::{
     Tx,
     contract::SessionInfo,
+    crypto::LockedKey,
     device::{self, Device},
     error::AuthError,
 };
@@ -32,6 +33,7 @@ pub(crate) struct SignIn {
     pub session_id: Uuid,
     pub token: String,
     pub device_token: String,
+    pub locked_account_key: LockedKey,
 }
 
 pub(crate) async fn issue(
@@ -39,6 +41,7 @@ pub(crate) async fn issue(
     user_id: Uuid,
     username: String,
     device: Device,
+    locked_account_key: LockedKey,
 ) -> Result<SignIn, AuthError> {
     let (session_id, token) = repository::create(tx, user_id, device.id).await?;
     Ok(SignIn {
@@ -46,6 +49,7 @@ pub(crate) async fn issue(
         session_id,
         token,
         device_token: device.token,
+        locked_account_key,
     })
 }
 

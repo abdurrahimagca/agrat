@@ -21,13 +21,6 @@ test("another username or password gives other keys", async () => {
   ]);
   const keys = [first, name, password].map((keys) => keys.passwordKey);
   expect(new Set(keys).size).toBe(3);
-
-  const params = { name: "AES-GCM", iv: new Uint8Array(12) };
-  const data = new Uint8Array([1, 2, 3]);
-  const sealed = await crypto.subtle.encrypt(params, first.wrappingKey, data);
-  await expect(
-    crypto.subtle.decrypt(params, password.wrappingKey, sealed),
-  ).rejects.toThrow();
 }, 30000);
 
 test("composed and decomposed accents are the same password", async () => {

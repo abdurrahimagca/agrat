@@ -1,6 +1,6 @@
 import { sha256 } from "@noble/hashes/sha2.js";
 import { utf8ToBytes } from "@noble/hashes/utils.js";
-import { stretch, usernamePattern } from "./stretch";
+import { canonicalUsername, stretch } from "./stretch";
 
 // For signup and recovery. The server never sees the password, so only the client
 // can check it.
@@ -13,8 +13,7 @@ export function checkNewPassword(password: string) {
 // device can sign in without asking the server for one, which would reveal whether
 // the account exists. Usernames are unique and can't change.
 export async function derivePassword(username: string, password: string) {
-  const name = username.trim().toLowerCase();
-  if (!usernamePattern.test(name)) throw new Error("Invalid username");
+  const name = canonicalUsername(username);
   const context = "agrat password v1/" + name;
   const { loginKey, wrappingKey } = await stretch(
     password.normalize("NFC"),

@@ -10,7 +10,8 @@ services:
     volumes:
       - postgres-data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD", "pg_isready", "-U", "agrat"]
+      # Over TCP, because the socket already answers while the database is set up.
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "agrat"]
       interval: 2s
       timeout: 3s
       retries: 15

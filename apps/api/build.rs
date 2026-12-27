@@ -22,12 +22,11 @@ fn main() {
     let spec: Spec = yaml_serde::from_str(&fs::read_to_string(SPEC).unwrap()).unwrap();
 
     let mut settings = TypeSpaceSettings::default();
-    // Decodes the hex strictly and stays out of debug output.
-    settings.with_replacement(
-        "LoginKey",
-        "crate::crypto::LoginKey",
-        std::iter::empty::<TypeSpaceImpl>(),
-    );
+    // These decode the hex strictly and stay out of debug output.
+    for name in ["LoginKey", "LockedKey"] {
+        let path = format!("crate::crypto::{name}");
+        settings.with_replacement(name, path, std::iter::empty::<TypeSpaceImpl>());
+    }
     let mut types = TypeSpace::new(&settings);
     types.add_ref_types(spec.components.schemas).unwrap();
     let file = syn::parse2(types.to_stream().unwrap()).unwrap();

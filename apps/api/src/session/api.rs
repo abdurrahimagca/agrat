@@ -53,6 +53,7 @@ pub(crate) fn signed_in(signed: super::SignIn, client: Client) -> (HeaderMap, Js
         session_id,
         token,
         device_token,
+        locked_account_key,
     } = signed;
     let mut headers = HeaderMap::new();
     if client == Client::Web {
@@ -63,6 +64,7 @@ pub(crate) fn signed_in(signed: super::SignIn, client: Client) -> (HeaderMap, Js
     let signed_in = SignedIn {
         username,
         session_id,
+        locked_account_key,
         token: native.then_some(token),
         device_token: native.then_some(device_token),
     };

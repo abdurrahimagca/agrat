@@ -5,6 +5,13 @@ import { bytesToHex, utf8ToBytes } from "@noble/hashes/utils.js";
 
 export const usernamePattern = /^[a-z0-9_]{3,32}$/;
 
+// The same form the server stores. Keys depend on it.
+export function canonicalUsername(username: string) {
+  const name = username.trim().toLowerCase();
+  if (!usernamePattern.test(name)) throw new Error("Invalid username");
+  return name;
+}
+
 export const deriveKey = (input: Uint8Array, context: string, label: string) =>
   hkdf(sha256, input, utf8ToBytes(context), utf8ToBytes(label), 32);
 
@@ -29,7 +36,7 @@ export async function stretch(
       deriveKey(root, context, "wrap"),
       "AES-GCM",
       false,
-      ["encrypt", "decrypt"],
+      ["wrapKey", "unwrapKey"],
     );
     return {
       loginKey: bytesToHex(deriveKey(root, context, loginLabel)),

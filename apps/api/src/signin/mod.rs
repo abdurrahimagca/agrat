@@ -26,7 +26,11 @@ async fn sign_in(
         None => None,
     };
     let mut tx = db.begin().await?;
-    let Some(Authenticated { user_id, device_id }) = authenticate(
+    let Some(Authenticated {
+        user_id,
+        device_id,
+        locked_account_key,
+    }) = authenticate(
         &mut tx,
         keys,
         &username,
@@ -43,7 +47,7 @@ async fn sign_in(
         Some(device) => device,
         None => device::create(&mut tx, user_id).await?,
     };
-    let signed = session::issue(&mut tx, user_id, username, device).await?;
+    let signed = session::issue(&mut tx, user_id, username, device, locked_account_key).await?;
     tx.commit().await?;
     Ok(signed)
 }

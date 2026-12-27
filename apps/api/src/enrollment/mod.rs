@@ -9,7 +9,7 @@ pub(crate) use repository::{Owner, cancel_recovery};
 use crate::{
     Tx, attempts,
     contract::{Enrollment, FinishEnrollmentRequest},
-    crypto::{self, AuthKeys, Purpose},
+    crypto::{self, AuthKeys, LockedWith, Purpose},
     device,
     error::AuthError,
     invite, session,
@@ -40,6 +40,7 @@ pub(crate) async fn start(
         enrollment_token,
         username,
         totp_secret,
+        locked_account_key: None,
     })
 }
 
@@ -67,6 +68,16 @@ async fn complete(
         kit_verifier: keys.verifier(Purpose::Kit, &username, &recovery.kit_key),
         totp_secret: pending.totp_secret,
         totp_step,
+        password_locked_key: keys.seal_locked_key(
+            LockedWith::Password,
+            &username,
+            &request.locked_keys.password,
+        ),
+        recovery_locked_key: keys.seal_locked_key(
+            LockedWith::Recovery,
+            &username,
+            &request.locked_keys.recovery,
+        ),
     };
     let user_id = match pending.owner {
         Owner::Invite(hash) => create_account(tx, &hash, &username, &credentials).await?,
@@ -113,7 +124,14 @@ async fn finish(
     let mut tx = db.begin().await?;
     let (user_id, username) = complete(&mut tx, keys, &request).await?;
     let device = device::create(&mut tx, user_id).await?;
-    let signed = session::issue(&mut tx, user_id, username, device).await?;
+    let signed = session::issue(
+        &mut tx,
+        user_id,
+        username,
+        device,
+        request.locked_keys.password,
+    )
+    .await?;
     tx.commit().await?;
     Ok(signed)
 }

@@ -25,7 +25,12 @@ export function documentFrom(bytes: Uint8Array, isSnapshot: boolean) {
       const seed = new LoroDoc();
       try {
         seed.setPeerId(1n);
-        seed.getText("body").insert(0, decode.decode(bytes));
+        const body = seed.getText("body");
+        const text = decode.decode(bytes);
+        body.insert(0, text);
+        // Every line of a note ends in a line break. If each device added its own with the
+        // first edit, merging them would leave another line.
+        if (!text.endsWith("\n")) body.insert(text.length, "\n");
         doc.import(snapshot(seed));
       } finally {
         seed.free();

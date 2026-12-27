@@ -5,8 +5,8 @@ test("offline edits converge without duplicating migrated text or retrying an id
   const old = new TextEncoder().encode("hello 🌊");
   const a = documentFrom(old, false);
   const b = documentFrom(old, false);
-  a.getText("body").update("A hello 🌊");
-  b.getText("body").update("hello 🌊 B");
+  a.getText("body").insert(0, "A ");
+  b.getText("body").insert("hello 🌊".length, " B");
   const left = snapshot(a),
     right = snapshot(b);
   a.free();
@@ -15,7 +15,7 @@ test("offline edits converge without duplicating migrated text or retrying an id
   const second = mergeSnapshots(right, left)!;
   for (const data of [first, second]) {
     const doc = documentFrom(data, true);
-    expect(doc.getText("body").toString()).toBe("A hello 🌊 B");
+    expect(doc.getText("body").toString()).toBe("A hello 🌊 B\n");
     doc.free();
   }
   expect(mergeSnapshots(first, second)).toBeUndefined();

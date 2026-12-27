@@ -16,7 +16,7 @@ import {
   toggleKind,
 } from "./commands";
 import { rendered } from "./editor";
-import { fromLoro, toLoro } from "./flat";
+import { fromLoro, movesSince, toLoro } from "./flat";
 import { type Line, line, plain, schema } from "./schema";
 
 /** An editor without a screen. */
@@ -25,20 +25,28 @@ class Device {
   text;
   history;
   state: EditorState;
-  constructor(saved?: Uint8Array) {
-    this.doc = documentFrom(saved ?? new Uint8Array(), !!saved);
+  shown;
+  constructor(saved?: Uint8Array | string) {
+    this.doc =
+      typeof saved === "string"
+        ? documentFrom(new TextEncoder().encode(saved), false)
+        : documentFrom(saved ?? new Uint8Array(), !!saved);
     this.text = this.doc.getText("body");
     this.history = new UndoManager(this.doc, { mergeInterval: 0 });
     this.state = EditorState.create({ doc: fromLoro(this.text) });
+    this.shown = this.doc.frontiers();
   }
   apply = (tr: Transaction) => {
     this.state = this.state.apply(tr);
     if (!tr.docChanged) return;
-    toLoro(this.text, this.state.doc);
+    toLoro(this.text, tr);
     this.doc.commit();
+    this.shown = this.doc.frontiers();
   };
-  render() {
-    const tr = rendered(this.state, fromLoro(this.text));
+  render(isUndo = false) {
+    const moved = movesSince(this.text, this.doc, this.shown, isUndo);
+    const tr = rendered(this.state, fromLoro(this.text), moved);
+    this.shown = this.doc.frontiers();
     if (tr) this.state = this.state.apply(tr);
   }
   receive(other: Device) {
@@ -49,7 +57,7 @@ class Device {
   }
   undo() {
     this.history.undo();
-    this.render();
+    this.render(true);
   }
   run(command: Command) {
     command(this.state, this.apply);
@@ -182,6 +190,54 @@ test("the caret stays on its word when an edit arrives before it", () => {
   b.type("zero ");
   sync(a, b);
   expect(a.state.selection.from).toBe(13);
+});
+
+test("the first edits of a plain text note on two devices merge", () => {
+  const [a, b] = [new Device("Buy milk"), new Device("Buy milk")];
+  a.select(1);
+  a.type("A");
+  b.select(9);
+  b.type("B");
+  sync(a, b);
+  agree(a, b);
+  expect(a.words).toBe("ABuy milkB");
+});
+
+test("deleting one of two equal lines keeps edits to the other", () => {
+  const [a, b] = pair("Buy milk", "Buy milk", "Buy milk");
+  a.apply(a.state.tr.delete(0, 10));
+  b.select(15);
+  b.type("oat ");
+  sync(a, b);
+  agree(a, b);
+  expect(a.words).toBe("Buy oat milk|Buy milk");
+});
+
+test("the caret stays put when somebody formats or edits around it", () => {
+  for (const [command, caret] of [
+    [toggle("bold"), 5],
+    [toggleKind("heading"), 5],
+    [enter, 5],
+  ] as const) {
+    const [a, b] = pair("🌺y milk", "end");
+    a.select(5);
+    b.select(command === enter ? 9 : 1, 9);
+    b.run(command);
+    // Something else changes in the same sync.
+    b.select(b.state.doc.content.size - 1);
+    b.type("!");
+    sync(a, b);
+    agree(a, b);
+    expect(a.state.selection.from).toBe(caret);
+  }
+  const [a, b] = pair("one two three");
+  a.select(5, 8);
+  b.select(1);
+  b.type("🌺 ");
+  b.select(b.state.doc.content.size - 1);
+  b.type("!");
+  sync(a, b);
+  expect(a.state.doc.textBetween(a.state.selection.from, a.state.selection.to)).toBe("two");
 });
 
 test("notes written as plain text open with their lines", () => {

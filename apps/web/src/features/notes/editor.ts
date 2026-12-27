@@ -1,6 +1,11 @@
 import { UndoManager } from "loro-crdt/base64";
 import { Fragment, type Node, Slice } from "prosemirror-model";
-import { type Command, EditorState, Plugin } from "prosemirror-state";
+import {
+  type Command,
+  EditorState,
+  Plugin,
+  TextSelection,
+} from "prosemirror-state";
 import {
   Decoration,
   DecorationSet,
@@ -9,7 +14,7 @@ import {
 } from "prosemirror-view";
 import type { OpenNote } from "@/features/files/storage";
 import { keys, shortcuts } from "./commands";
-import { fromLoro, toLoro } from "./flat";
+import { fromLoro, movesSince, toLoro, toOffset, toPosition } from "./flat";
 import { type Layout, pages } from "./pages";
 import { line, lineAttributes, maxIndent, schema } from "./schema";
 
@@ -91,8 +96,8 @@ function lineView(texts: Texts) {
   };
 }
 
-/** Changes only the part that differs, so the caret stays with its word. */
-export function rendered(state: EditorState, next: Node) {
+/** Changes only the part that differs. `moved` says where characters went, so the caret goes along. */
+export function rendered(state: EditorState, next: Node, moved: (offset: number) => number) {
   const now = state.doc.content;
   const start = now.findDiffStart(next.content);
   if (start === null) return;
@@ -102,7 +107,13 @@ export function rendered(state: EditorState, next: Node) {
     a += overlap;
     b += overlap;
   }
-  return state.tr.replace(start, a, next.slice(start, b));
+  const tr = state.tr.replace(start, a, next.slice(start, b));
+  const { selection, doc } = state;
+  if (!(selection instanceof TextSelection)) return tr;
+  const [anchor, head] = [selection.anchor, selection.head].map((position) =>
+    toPosition(tr.doc, moved(toOffset(doc, position))),
+  );
+  return tr.setSelection(TextSelection.create(tr.doc, anchor, head));
 }
 
 export function createEditor(options: Options) {
@@ -111,14 +122,18 @@ export function createEditor(options: Options) {
   const text = doc.getText("body");
   const history = new UndoManager(doc, { mergeInterval: 500 });
 
+  let shown = doc.frontiers();
+
   /** Shows what's in the document after an undo or somebody else's edit. */
-  function render() {
-    const tr = rendered(view.state, fromLoro(text));
+  function render(isUndo = false) {
+    const moved = movesSince(text, doc, shown, isUndo);
+    const tr = rendered(view.state, fromLoro(text), moved);
+    shown = doc.frontiers();
     if (tr) view.dispatch(tr.setMeta("stored", true));
   }
   function travel(step: "undo" | "redo") {
     if (!view.editable || !history[step]()) return;
-    render();
+    render(true);
     onEdit();
   }
 
@@ -151,8 +166,9 @@ export function createEditor(options: Options) {
       dispatchTransaction(tr) {
         view.updateState(view.state.apply(tr));
         if (tr.docChanged && !tr.getMeta("stored")) {
-          toLoro(text, view.state.doc);
+          toLoro(text, tr);
           doc.commit();
+          shown = doc.frontiers();
           // Pasted code can have line breaks inside a line, which are stored as lines.
           if (view.state.doc.textContent.includes("\n")) render();
           onEdit();
@@ -193,7 +209,7 @@ export function createEditor(options: Options) {
 
   return {
     view,
-    render,
+    render: () => render(),
     run(command: Command) {
       command(view.state, view.dispatch, view);
       view.focus();

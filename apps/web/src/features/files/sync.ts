@@ -1,5 +1,6 @@
 import { base64, bytes } from "./encoding";
 import { count, downloadParts, uploadParts } from "./attachment";
+import { maxTransfer, timeoutFor, type RequestOptions } from "./timeout";
 import {
   listSyncFiles,
   readSyncFile,
@@ -74,7 +75,7 @@ async function unpack(
   account: OpenAccount,
   expected: SyncHead,
   file: SyncFile,
-  options: () => RequestInit,
+  options: RequestOptions,
 ): Promise<Row> {
   const { head } = file;
   if (
@@ -148,8 +149,11 @@ export async function syncFiles(
   changed: (id: string, copy: boolean) => void,
 ) {
   const scope = { owner: account.owner, account_key_version: account.version };
-  const options = () => ({
-    signal: AbortSignal.any([signal, AbortSignal.timeout(15000)]),
+  const options: RequestOptions = (transfer) => ({
+    signal: AbortSignal.any([
+      signal,
+      AbortSignal.timeout(timeoutFor(transfer)),
+    ]),
   });
   const local = new Map(
     (await records(account.owner)).map((row) => [row.id, row]),
@@ -182,7 +186,10 @@ export async function syncFiles(
       return;
     }
     if (remote && row?.base?.revision !== remote.revision) {
-      const result = await readSyncFile({ account: scope, id }, options());
+      const result = await readSyncFile(
+        { account: scope, id },
+        options(maxTransfer),
+      );
       const incoming = await unpack(account, remote, result.data, options);
       let copy: Row | undefined;
       if (row && row.revision !== row.base?.revision) {
@@ -228,7 +235,7 @@ export async function syncFiles(
         previous: row.base?.revision,
         file,
       },
-      options(),
+      options(file.payload.length),
     );
     await acknowledge(row, file.head);
   }

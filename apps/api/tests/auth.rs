@@ -1125,3 +1125,67 @@ async fn chunks_are_private_ordered_and_immutable_after_publish(db: PgPool) {
     assert_eq!(post("/sync/write", write).await.status, 204);
     assert_eq!(post("/sync/upload", part).await.status, 409);
 }
+
+#[sqlx::test]
+#[ignore = "requires DATABASE_URL with permission to create test databases"]
+async fn slow_storage_holds_no_lock_and_leaves_no_orphan(db: PgPool) {
+    let (_, token) = sign_up(&db).await;
+    let bearer = format!("Bearer {token}");
+    let headers = [("authorization", bearer.as_str())];
+    let profile = send(&db, Method::GET, "/auth/session", &headers, None)
+        .await
+        .body;
+    let owner: uuid::Uuid = profile["user_id"].as_str().unwrap().parse().unwrap();
+
+    // S3 that answers a PUT only when told to.
+    let (seen, mut requests) = tokio::sync::mpsc::unbounded_channel();
+    let release = std::sync::Arc::new(tokio::sync::Notify::new());
+    let gate = release.clone();
+    let s3 = axum::Router::new().fallback(move |method: Method, uri: axum::http::Uri| {
+        let (seen, gate) = (seen.clone(), gate.clone());
+        async move {
+            seen.send((method.clone(), uri.path().to_owned())).unwrap();
+            if method == Method::PUT {
+                gate.notified().await;
+                return (StatusCode::OK, [("etag", "\"1\"")]);
+            }
+            (StatusCode::NO_CONTENT, [("etag", "\"1\"")])
+        }
+    });
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let endpoint = format!("http://{}", listener.local_addr().unwrap());
+    tokio::spawn(async move { axum::serve(listener, s3).await.unwrap() });
+
+    let id = uuid::Uuid::new_v4();
+    let upload = |index: i32| {
+        let part = json!({"account":{"owner":owner,"account_key_version":1},"id":id,
+            "index":index,"payload":data_encoding::BASE64.encode(&[1;50])});
+        let request = Request::post("/sync/upload")
+            .header("authorization", &bearer)
+            .header("content-type", "application/json")
+            .body(Body::from(part.to_string()))
+            .unwrap();
+        tokio::spawn(router(common::state_with(db.clone(), &endpoint)).oneshot(request))
+    };
+
+    let first = upload(0);
+    assert_eq!(requests.recv().await.unwrap().0, Method::PUT);
+    sqlx::query("SELECT id FROM agrat.users WHERE id=$1 FOR UPDATE NOWAIT")
+        .bind(owner)
+        .execute(&db)
+        .await
+        .unwrap();
+    release.notify_one();
+    assert_eq!(first.await.unwrap().unwrap().status(), 200);
+
+    let second = upload(1);
+    let (_, path) = requests.recv().await.unwrap();
+    sqlx::query("DELETE FROM agrat.users WHERE id=$1")
+        .bind(owner)
+        .execute(&db)
+        .await
+        .unwrap();
+    release.notify_one();
+    assert_eq!(second.await.unwrap().unwrap().status(), 401);
+    assert_eq!(requests.recv().await.unwrap(), (Method::DELETE, path));
+}

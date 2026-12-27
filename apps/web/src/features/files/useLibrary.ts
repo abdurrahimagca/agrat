@@ -17,6 +17,7 @@ export function useLibrary() {
   const account = useOpenAccount()!;
   const [entries, setEntries] = useState(sample);
   const [state, setState] = useState<"loading" | "ready" | "failed">("loading");
+  const [unreadable, setUnreadable] = useState(0);
   const [folded, setFolded] = useState<string[]>([]);
   const sync = useSync(account, state === "ready");
   useEffect(() => {
@@ -26,7 +27,8 @@ export function useLibrary() {
       listFiles(account)
         .then((local) => {
           if (index !== generation) return;
-          setEntries([...sample, ...local]);
+          setEntries([...sample, ...local.entries]);
+          setUnreadable(local.unreadable);
           setState("ready");
         })
         .catch(() => {
@@ -53,6 +55,7 @@ export function useLibrary() {
   return {
     sync,
     entries,
+    unreadable,
     state,
     folded,
     toggle: (id: string) =>

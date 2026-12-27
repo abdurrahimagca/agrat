@@ -1,7 +1,9 @@
 // The build supplies only the static app shell. API responses never enter this cache.
 const cacheName = 'agrat-shell-' + BUILD
 self.addEventListener('install', event => {
-  event.waitUntil(caches.open(cacheName).then(cache => cache.addAll(ASSETS)))
+  // The HTTP cache may still hold the previous build's index.html.
+  const requests = ASSETS.map(path => new Request(path, { cache: 'reload' }))
+  event.waitUntil(caches.open(cacheName).then(cache => cache.addAll(requests)))
 })
 self.addEventListener('activate', event => {
   event.waitUntil((async () => {

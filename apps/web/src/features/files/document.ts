@@ -46,3 +46,20 @@ export function mergeSnapshots(server: Uint8Array, local: Uint8Array) {
     doc.free();
   }
 }
+
+/** Where a caret at `offset` belongs once `from` has been merged into `to`. */
+export function moveCaret(from: LoroDoc, to: LoroDoc, offset: number) {
+  if (!offset) return 0;
+  // Follow the character before the caret, so text added after it stays after it.
+  const text = from.getText("body").toString();
+  const size = /[\uDC00-\uDFFF]/.test(text[offset - 1] ?? "") ? 2 : 1;
+  const cursor = from.getText("body").getCursor(offset - size);
+  try {
+    const found = cursor && to.getCursorPos(cursor);
+    // An update means that the character was deleted.
+    if (found) return found.offset + (found.update ? 0 : size);
+  } catch {
+    // The histories are unrelated.
+  }
+  return Math.min(offset, to.getText("body").length);
+}

@@ -65,6 +65,7 @@ export function Shell() {
         <span title={file?.name}>{settings ? t('settings') : file?.name}</span>
       </header>
       {library.sync.conflict && <button className="sync-notice" onClick={library.sync.dismiss}>{t('files:conflictSaved')}</button>}
+      {library.unreadable > 0 && <div className="sync-notice" role="alert">{t('files:unreadable', { number: library.unreadable })}</div>}
       {settings ? <Outlet /> : library.state === 'failed' ? <div className="offline" role="alert">{t('files:loadFailed')}</div>
         : library.state === 'loading' ? null : file ?
         <FileView key={file.id} file={file} close={() => void navigate({ to: '/' })} openBook={() => open('yunus')} /> :

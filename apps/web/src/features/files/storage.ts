@@ -8,6 +8,7 @@ import type { OpenAccount } from "@/features/auth/device";
 import type { Entry } from "./sample";
 import type { NewEntry } from "./useLibrary";
 
+import type { LoroDoc } from "loro-crdt/base64";
 import type { SyncHead } from "@agrat/api-client";
 
 export type Row = {
@@ -78,16 +79,25 @@ export async function records(owner: string): Promise<Row[]> {
   );
 }
 
+/** One damaged file must not hide the others, so unreadable ones are only counted. */
 export async function listFiles(account: OpenAccount) {
   const rows = await records(account.owner);
   const entries: Entry[] = [];
+  const unreadable = new Set<string>();
   for (const row of rows) {
-    using file = await openFileKey(row.id, account, row.locked);
-    const metadata = file.open(FileRecord.Metadata, 0, row.metadata);
-    const { name, kind, parent } = JSON.parse(decode.decode(metadata));
-    entries.push({ id: row.id, name, kind, parent });
+    try {
+      using file = await openFileKey(row.id, account, row.locked);
+      const metadata = file.open(FileRecord.Metadata, 0, row.metadata);
+      const { name, kind, parent } = JSON.parse(decode.decode(metadata));
+      entries.push({ id: row.id, name, kind, parent });
+    } catch {
+      unreadable.add(row.id);
+    }
   }
-  return entries;
+  // Keep the contents of an unreadable folder within reach.
+  for (const entry of entries)
+    if (unreadable.has(entry.parent!)) entry.parent = "inbox";
+  return { entries, unreadable: unreadable.size };
 }
 
 export async function newRow(account: OpenAccount, entry: NewEntry, text = "") {
@@ -111,12 +121,22 @@ export async function newRow(account: OpenAccount, entry: NewEntry, text = "") {
 
 export const edits = new EventTarget();
 
-export async function createEntry(account: OpenAccount, entry: NewEntry) {
-  const row = await newRow(account, entry);
+export async function createEntry(
+  account: OpenAccount,
+  entry: NewEntry,
+  text = "",
+) {
+  const row = await newRow(account, entry, text);
   await insertRow(row);
   edits.dispatchEvent(new Event("saved"));
   return { ...entry, id: row.id };
 }
+
+/**
+ * What a save did. After "merged" or "conflict" the stored note has text that
+ * this one lacks, so reopen it once typing pauses. A conflict saved nothing.
+ */
+type Saved = "saved" | "merged" | "conflict";
 
 export async function openNote(account: OpenAccount, id: string) {
   const db = await connect();
@@ -124,41 +144,90 @@ export async function openNote(account: OpenAccount, id: string) {
   const row: Row = await transaction(db, "readonly", (store) => store.get(key));
   const file = await openFileKey(id, account, row.locked);
   try {
-    const { documentFrom, snapshot } = await import("./document");
+    const { documentFrom, mergeSnapshots, moveCaret, snapshot } =
+      await import("./document");
     const doc = documentFrom(
       file.open(FileRecord.Content, 0, row.body),
       !!row.loro,
     );
+    const entry: NewEntry = JSON.parse(
+      decode.decode(file.open(FileRecord.Metadata, 0, row.metadata)),
+    );
     const bodyText = doc.getText("body");
     const text = bodyText.toString();
     const loro = row.loro ?? row.revision;
+    // The latest stored revision whose text is all in `doc`.
     let revision = row.revision;
+    let saving = 0;
+    let closed = false;
+    function release() {
+      if (!closed || saving) return;
+      bodyText.free();
+      doc.free();
+      file[Symbol.dispose]();
+    }
     return {
       text,
-      close: () => {
-        bodyText.free();
-        doc.free();
-        file[Symbol.dispose]();
+      doc,
+      caretFrom: (previous: LoroDoc, offset: number) =>
+        moveCaret(previous, doc, offset),
+      /** Frees the keys once pending saves finish. */
+      close() {
+        closed = true;
+        release();
       },
-      save(text: string) {
-        // Seal synchronously. Even if the editor closes immediately, the transaction
-        // already owns the ciphertext and no longer needs the key.
+      async save(text: string): Promise<Saved> {
         bodyText.update(text);
-        const body = file.seal(FileRecord.Content, 0, snapshot(doc));
         const next = crypto.randomUUID();
-        return transaction(db, "readwrite", (store) => {
-          const request = store.get(key);
-          request.onsuccess = () => {
-            // Transactions run in request order. Never overwrite another tab's work.
-            if (request.result?.revision !== revision)
-              return store.transaction.abort();
-            store.put({ ...request.result, loro, body, revision: next });
-          };
-          return request;
-        }).then(() => {
-          revision = next;
-          edits.dispatchEvent(new Event("saved"));
-        });
+        let result = "saved" as Saved;
+        saving++;
+        try {
+          await transaction(db, "readwrite", (store) => {
+            const request = store.get(key);
+            request.onsuccess = () => {
+              try {
+                const current: Row | undefined = request.result;
+                if (!current) return store.transaction.abort();
+                let body: Uint8Array | undefined = snapshot(doc);
+                if (current.revision !== revision) {
+                  // Another tab or a sync got here first.
+                  if (current.loro !== loro) {
+                    result = "conflict";
+                    return;
+                  }
+                  result = "merged";
+                  body = mergeSnapshots(
+                    file.open(FileRecord.Content, 0, current.body),
+                    body,
+                  );
+                  if (!body) return;
+                }
+                store.put({
+                  ...current,
+                  loro,
+                  body: file.seal(FileRecord.Content, 0, body),
+                  revision: next,
+                });
+              } catch {
+                store.transaction.abort();
+              }
+            };
+            return request;
+          });
+          if (result === "saved") revision = next;
+        } finally {
+          saving--;
+          release();
+        }
+        if (result !== "conflict") edits.dispatchEvent(new Event("saved"));
+        return result;
+      },
+      /** Saves the text as a new note beside this one. */
+      async saveCopy(text: string, suffix: string) {
+        const name = entry.name + " " + suffix;
+        await createEntry(account, { ...entry, name }, text);
+        edits.dispatchEvent(new Event("created"));
+        edits.dispatchEvent(new Event("conflict"));
       },
     };
   } catch (error) {

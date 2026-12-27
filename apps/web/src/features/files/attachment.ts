@@ -4,9 +4,12 @@ import { FileRecord, openFileKey } from "@/features/keys/file";
 import { chunk, edits, getRow, insertRow, newRow, type Row } from "./storage";
 import type { NewEntry } from "./useLibrary";
 import { base64, bytes } from "./encoding";
+import type { RequestOptions } from "./timeout";
 
 const size = 1024 * 1024;
 export const maxSize = 32 * size;
+// One encrypted chunk in base64.
+const maxChunk = Math.ceil((size + 41) / 3) * 4;
 export function count(length: number) {
   if (!Number.isInteger(length) || length < 0 || length > maxSize)
     throw new Error("Invalid file size");
@@ -44,14 +47,15 @@ function reference(account: OpenAccount, id: string) {
 export async function uploadParts(
   account: OpenAccount,
   row: Row,
-  options: () => RequestInit,
+  options: RequestOptions,
 ) {
   const ref = reference(account, row.id);
   const { data: first } = await progressChunk(ref, options());
   for (let index = first; index < row.chunks!; index++) {
     const part = await chunk(account.owner, row.id, index);
     if (!part) throw new Error("Missing local chunk");
-    await uploadChunk({ ...ref, index, payload: base64(part) }, options());
+    const payload = base64(part);
+    await uploadChunk({ ...ref, index, payload }, options(payload.length));
   }
 }
 
@@ -61,14 +65,17 @@ export async function downloadParts(
   account: OpenAccount,
   row: Row,
   length: number,
-  options: () => RequestInit,
+  options: RequestOptions,
 ) {
   const ref = reference(account, row.id);
   using key = await openFileKey(row.id, account, row.locked);
   for (let index = 0; index < row.chunks!; index++) {
     const cached = await chunk(account.owner, row.id, index);
     const part =
-      cached ?? bytes((await downloadChunk({ ...ref, index }, options())).data);
+      cached ??
+      bytes(
+        (await downloadChunk({ ...ref, index }, options(maxChunk))).data,
+      );
     const plain = key.open(FileRecord.Content, index + 2, part);
     if (plain.length !== Math.min(size, length - index * size))
       throw new Error("Invalid chunk size");

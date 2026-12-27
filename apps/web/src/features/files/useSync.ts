@@ -74,6 +74,7 @@ export function useSync(account: OpenAccount, ready: boolean) {
 
     edits.addEventListener("saved", saved, { signal });
     edits.addEventListener("sync", now, { signal });
+    edits.addEventListener("conflict", () => setConflict(true), { signal });
     window.addEventListener("online", now, { signal });
     window.addEventListener("offline", now, { signal });
     window.addEventListener("focus", now, { signal });

@@ -7,7 +7,8 @@ use crate::{
 };
 use axum::{Json, extract::State, http::StatusCode};
 use data_encoding::BASE64;
-use sqlx::PgPool;
+use sqlx::{PgConnection, PgPool};
+use uuid::Uuid;
 
 fn check(session: &Session, account: &SyncAccount) -> Result<(), AuthError> {
     // A different tab may have changed the session cookie since unlock.
@@ -151,6 +152,74 @@ pub(crate) async fn progress_chunk(
     ))
 }
 
+/// Locks the account, checks that `request` is the next chunk of an unpublished
+/// file and returns the upload it belongs to, if one has started.
+async fn next_chunk(
+    tx: &mut PgConnection,
+    owner: Uuid,
+    request: &UploadChunk,
+) -> Result<Option<Uuid>, AuthError> {
+    let version = sqlx::query_scalar!(
+        "SELECT account_key_version FROM agrat.users WHERE id=$1 FOR UPDATE",
+        owner
+    )
+    .fetch_optional(&mut *tx)
+    .await?
+    .ok_or(AuthError::Unauthorized)?;
+    if version != request.account.account_key_version {
+        return Err(AuthError::StaleKey);
+    }
+    if sqlx::query_scalar!(
+        "SELECT id FROM agrat.files WHERE owner=$1 AND id=$2",
+        owner,
+        request.id
+    )
+    .fetch_optional(&mut *tx)
+    .await?
+    .is_some()
+    {
+        return Err(AuthError::RevisionConflict);
+    }
+    let upload = sqlx::query!(
+        "SELECT upload_id,chunks FROM agrat.uploads WHERE owner=$1 AND file_id=$2",
+        owner,
+        request.id
+    )
+    .fetch_optional(&mut *tx)
+    .await?;
+    if request.index != upload.as_ref().map_or(0, |u| u.chunks) {
+        return Err(AuthError::RevisionConflict);
+    }
+    Ok(upload.map(|u| u.upload_id))
+}
+
+/// Counts a stored chunk, unless the account or upload changed while it was sent.
+async fn record_chunk(
+    db: &PgPool,
+    owner: Uuid,
+    request: &UploadChunk,
+    started: Option<Uuid>,
+    upload_id: Uuid,
+) -> Result<i32, AuthError> {
+    let mut tx = db.begin().await?;
+    if next_chunk(&mut tx, owner, request).await? != started {
+        return Err(AuthError::RevisionConflict);
+    }
+    let next = request.index + 1;
+    sqlx::query!(
+        "INSERT INTO agrat.uploads(owner,file_id,upload_id,chunks) VALUES($1,$2,$3,$4)
+        ON CONFLICT(owner,file_id) DO UPDATE SET chunks=EXCLUDED.chunks",
+        owner,
+        request.id,
+        upload_id,
+        next
+    )
+    .execute(&mut *tx)
+    .await?;
+    tx.commit().await?;
+    Ok(next)
+}
+
 pub(crate) async fn upload_chunk(
     session: Session,
     State(db): State<PgPool>,
@@ -165,66 +234,37 @@ pub(crate) async fn upload_chunk(
     {
         return Err(AuthError::InvalidInput);
     }
-    let mut tx = db.begin().await?;
     let owner = session.user_id;
-    let version = sqlx::query_scalar!(
-        "SELECT account_key_version FROM agrat.users WHERE id=$1 FOR UPDATE",
-        owner
-    )
-    .fetch_optional(&mut *tx)
-    .await?
-    .ok_or(AuthError::Unauthorized)?;
-    if version != request.account.account_key_version {
-        return Err(AuthError::StaleKey);
-    }
-    let id = request.id;
-    if sqlx::query_scalar!(
-        "SELECT id FROM agrat.files WHERE owner=$1 AND id=$2",
-        owner,
-        id
-    )
-    .fetch_optional(&mut *tx)
-    .await?
-    .is_some()
-    {
-        return Err(AuthError::RevisionConflict);
-    }
-    let upload = sqlx::query!(
-        "SELECT upload_id,chunks FROM agrat.uploads WHERE owner=$1 AND file_id=$2",
-        owner,
-        id
-    )
-    .fetch_optional(&mut *tx)
-    .await?;
-    let (upload_id, count) = upload
-        .map(|u| (u.upload_id, u.chunks))
-        .unwrap_or_else(|| (uuid::Uuid::new_v4(), 0));
-    if request.index != count {
-        return Err(AuthError::RevisionConflict);
-    }
+    let mut tx = db.begin().await?;
+    let started = next_chunk(&mut tx, owner, &request).await?;
+    tx.commit().await?;
+
+    // Hold no connection or lock while S3 is slow. A retry sends the same
+    // ciphertext, so writing a chunk twice is harmless.
+    let upload_id = started.unwrap_or_else(Uuid::new_v4);
+    let chunk = Chunk {
+        upload_id,
+        index: request.index as u32,
+    };
     storage
-        .put(
-            Chunk {
-                upload_id,
-                index: count as u32,
-            },
-            bytes,
-        )
+        .put(chunk, bytes)
         .await
         .map_err(|_| AuthError::Internal)?;
-    let next = count + 1;
-    sqlx::query!(
-        "INSERT INTO agrat.uploads(owner,file_id,upload_id,chunks) VALUES($1,$2,$3,$4)
-        ON CONFLICT(owner,file_id) DO UPDATE SET chunks=EXCLUDED.chunks",
-        owner,
-        id,
-        upload_id,
-        next
-    )
-    .execute(&mut *tx)
-    .await?;
-    tx.commit().await?;
-    Ok(Json(next))
+    let recorded = record_chunk(&db, owner, &request, started, upload_id).await;
+    if recorded.is_err() {
+        // Account deletion or a competing first chunk can leave this one unreferenced.
+        let current = sqlx::query_scalar!(
+            "SELECT upload_id FROM agrat.uploads WHERE owner=$1 AND file_id=$2",
+            owner,
+            request.id
+        )
+        .fetch_optional(&db)
+        .await?;
+        if current != Some(upload_id) && storage.delete(chunk).await.is_err() {
+            eprintln!("Failed to remove an encrypted upload chunk");
+        }
+    }
+    Ok(Json(recorded?))
 }
 
 pub(crate) async fn download_chunk(

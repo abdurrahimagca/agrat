@@ -100,12 +100,18 @@ async function offlineLibrary(page: Page, password: string) {
   await note.evaluate((element: HTMLTextAreaElement) => element.setSelectionRange(element.value.length, element.value.length))
   await note.pressSequentially(' offline')
   await reopened.getByText('Saved on this device').waitFor()
-  await stale.fill('different tab')
-  await second.getByRole('alert').filter({ hasText: 'Couldn’t save' }).waitFor()
+  // A stale tab merges with the newer save and keeps its caret after the typed text.
+  await stale.focus()
+  await stale.evaluate((element: HTMLTextAreaElement) => element.setSelectionRange(0, 0))
+  await stale.pressSequentially('Tab two ')
+  const merged = 'Tab two ' + body + ' offline'
+  await second.waitForFunction(value => document.querySelector('textarea')?.value === value, merged)
+  assert.equal(await stale.evaluate((element: HTMLTextAreaElement) => element.selectionStart), 'Tab two '.length)
+  await second.getByText('Saved on this device').waitFor()
   await second.close()
   await reopened.reload()
   await unlock(reopened, password)
-  assert.equal(await note.inputValue(), body + ' offline')
+  assert.equal(await note.inputValue(), merged)
   const menu = tools(reopened, 1440)
   await menu.click('Personal menu')
   await menu.choose('Lock')
@@ -113,7 +119,7 @@ async function offlineLibrary(page: Page, password: string) {
   assert.equal(await note.count(), 0)
   await context.setOffline(false)
   console.log('Passed encrypted local storage and offline unlock')
-  return { reopened, title, body: body + ' offline' }
+  return { reopened, title, body: merged }
 }
 
 async function syncDevices(

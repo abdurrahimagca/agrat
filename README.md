@@ -79,7 +79,7 @@ may still have copies.
 Each new note or folder has a random file key. IndexedDB stores encrypted
 metadata (including name, type and parent), encrypted text, the wrapped key,
 the key version, owner and file IDs and a revision ID. An edit from a stale
-tab fails instead of overwriting a newer save. The app saves each change as a
+tab merges with the newer save instead of overwriting it. The app saves each change as a
 whole plain-text note encrypted on the device.
 
 ## Encrypted sync
@@ -121,8 +121,8 @@ include previously deleted text. Each sync transfers a full snapshot, so
 the 4 MiB limit applies to the entire encoded document.
 
 Shared histories merge automatically. When histories are incompatible the
-receiver preserves a separate conflict copy. A stale tab in one browser
-still gets a save warning. The editor supports plain text only.
+receiver preserves a separate conflict copy. An open editor follows the same
+rules when a sync or another tab changes its note. The editor supports plain text only.
 
 ### Uploaded files
 

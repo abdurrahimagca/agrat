@@ -33,7 +33,7 @@ async fn send(
     headers: &[(&str, &str)],
     body: Option<Value>,
 ) -> Reply {
-    let mut request = Request::builder().method(method).uri(path);
+    let mut request = Request::builder().method(&method).uri(path);
     for (name, value) in headers {
         request = request.header(*name, *value);
     }
@@ -49,6 +49,20 @@ async fn send(
         .await
         .unwrap();
     assert_eq!(response.headers()["cache-control"], "no-store");
+    static SPEC: std::sync::LazyLock<Value> = std::sync::LazyLock::new(|| {
+        serde_json::from_str(include_str!("../../../packages/api-spec/openapi.json")).unwrap()
+    });
+    let template = if path.starts_with("/auth/sessions/") {
+        "/auth/sessions/{id}"
+    } else {
+        path
+    };
+    let operation = &SPEC["paths"][template][method.as_str().to_ascii_lowercase()];
+    let status = response.status();
+    assert!(
+        operation["responses"].get(status.as_str()).is_some(),
+        "undocumented {method} {template} response {status}"
+    );
     let (parts, body) = response.into_parts();
     let bytes = to_bytes(body, usize::MAX).await.unwrap();
     Reply {
@@ -89,12 +103,22 @@ async fn forget_used_codes(db: &PgPool) {
 }
 
 async fn finish(db: &PgPool, enrollment: &Value, password: char, recovery: char) -> Reply {
+    finish_with_code(db, enrollment, password, recovery, &code(enrollment)).await
+}
+
+async fn finish_with_code(
+    db: &PgPool,
+    enrollment: &Value,
+    password: char,
+    recovery: char,
+    otp: &str,
+) -> Reply {
     post(
         db,
         "/auth/enrollment",
         json!({
             "enrollment_token": enrollment["enrollment_token"],
-            "totp_code": code(enrollment),
+            "totp_code": otp,
             "password_key": key(password),
             "recovery": kit(recovery),
             "client": "native",
@@ -105,6 +129,11 @@ async fn finish(db: &PgPool, enrollment: &Value, password: char, recovery: char)
 
 /// Returns the enrollment, which holds the username and TOTP secret, and a token.
 async fn sign_up(db: &PgPool) -> (Value, String) {
+    let (account, token, _) = sign_up_with_code(db).await;
+    (account, token)
+}
+
+async fn sign_up_with_code(db: &PgPool) -> (Value, String, String) {
     let invite = create_invite(db).await.unwrap();
     let enrollment = post(
         db,
@@ -113,10 +142,11 @@ async fn sign_up(db: &PgPool) -> (Value, String) {
     )
     .await;
     assert_eq!(enrollment.status, StatusCode::OK);
-    let signed_in = finish(db, &enrollment.body, PASSWORD, RECOVERY).await;
+    let otp = code(&enrollment.body);
+    let signed_in = finish_with_code(db, &enrollment.body, PASSWORD, RECOVERY, &otp).await;
     assert_eq!(signed_in.status, StatusCode::OK);
     let token = signed_in.body["token"].as_str().unwrap().to_owned();
-    (enrollment.body, token)
+    (enrollment.body, token, otp)
 }
 
 async fn login(db: &PgPool, account: &Value, password: char, code: &str, client: &str) -> Reply {
@@ -172,8 +202,8 @@ async fn signup_needs_an_unused_invite_and_a_valid_code(db: PgPool) {
 #[sqlx::test]
 #[ignore = "requires DATABASE_URL with permission to create test databases"]
 async fn login_needs_the_password_and_an_unused_code(db: PgPool) {
-    let (account, _) = sign_up(&db).await;
-    let used = login(&db, &account, PASSWORD, &code(&account), "native").await;
+    let (account, _, otp) = sign_up_with_code(&db).await;
+    let used = login(&db, &account, PASSWORD, &otp, "native").await;
     assert_eq!(used.status, StatusCode::UNAUTHORIZED);
 
     forget_used_codes(&db).await;
@@ -182,14 +212,15 @@ async fn login_needs_the_password_and_an_unused_code(db: PgPool) {
     let no_code = login(&db, &account, PASSWORD, "", "native").await;
     assert_eq!(no_code.status, StatusCode::UNAUTHORIZED);
 
-    let ok = login(&db, &account, PASSWORD, &code(&account), "native").await;
+    let otp = code(&account);
+    let ok = login(&db, &account, PASSWORD, &otp, "native").await;
     assert_eq!(ok.status, StatusCode::OK);
     let token = ok.body["token"].as_str().unwrap();
     assert_eq!(
         get_status(&db, "/auth/session", token).await,
         StatusCode::OK
     );
-    let again = login(&db, &account, PASSWORD, &code(&account), "native").await;
+    let again = login(&db, &account, PASSWORD, &otp, "native").await;
     assert_eq!(again.status, StatusCode::UNAUTHORIZED);
 }
 

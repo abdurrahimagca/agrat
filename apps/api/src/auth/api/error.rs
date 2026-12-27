@@ -3,26 +3,9 @@ use axum::{
     response::{IntoResponse, Response},
 };
 
-pub enum ApiError {
-    /// Deliberately doesn't say which credential was wrong.
-    Unauthorized,
-    NotFound,
-    InvalidInput,
-    UsernameTaken,
-    TooManyAttempts {
-        retry_after_seconds: i64,
-    },
-    Internal,
-}
+use super::AuthError;
 
-impl From<sqlx::Error> for ApiError {
-    fn from(error: sqlx::Error) -> Self {
-        eprintln!("Database error: {error}");
-        Self::Internal
-    }
-}
-
-impl IntoResponse for ApiError {
+impl IntoResponse for AuthError {
     fn into_response(self) -> Response {
         match self {
             Self::Unauthorized => StatusCode::UNAUTHORIZED.into_response(),

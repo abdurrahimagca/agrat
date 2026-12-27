@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM agrat.enrollments WHERE invite_hash = $1 OR user_id = $2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Bytea",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "66fed8c8eafc6b5636888eb9dff3d2bf53fa74c7bd1773984ca5db62887d9c28"
+}

@@ -200,6 +200,21 @@ export type finishEnrollmentResponse409 = {
   status: 409;
 };
 
+export type finishEnrollmentResponse415 = {
+  data: void;
+  status: 415;
+};
+
+export type finishEnrollmentResponse422 = {
+  data: void;
+  status: 422;
+};
+
+export type finishEnrollmentResponse500 = {
+  data: void;
+  status: 500;
+};
+
 export type finishEnrollmentResponseSuccess = finishEnrollmentResponse200 & {
   headers: Headers;
 };
@@ -207,6 +222,9 @@ export type finishEnrollmentResponseError = (
   | finishEnrollmentResponse400
   | finishEnrollmentResponse401
   | finishEnrollmentResponse409
+  | finishEnrollmentResponse415
+  | finishEnrollmentResponse422
+  | finishEnrollmentResponse500
 ) & {
   headers: Headers;
 };
@@ -346,9 +364,24 @@ export type loginResponse200 = {
   status: 200;
 };
 
+export type loginResponse400 = {
+  data: void;
+  status: 400;
+};
+
 export type loginResponse401 = {
   data: void;
   status: 401;
+};
+
+export type loginResponse415 = {
+  data: void;
+  status: 415;
+};
+
+export type loginResponse422 = {
+  data: void;
+  status: 422;
 };
 
 export type loginResponse429 = {
@@ -356,10 +389,22 @@ export type loginResponse429 = {
   status: 429;
 };
 
+export type loginResponse500 = {
+  data: void;
+  status: 500;
+};
+
 export type loginResponseSuccess = loginResponse200 & {
   headers: Headers;
 };
-export type loginResponseError = (loginResponse401 | loginResponse429) & {
+export type loginResponseError = (
+  | loginResponse400
+  | loginResponse401
+  | loginResponse415
+  | loginResponse422
+  | loginResponse429
+  | loginResponse500
+) & {
   headers: Headers;
 };
 
@@ -494,10 +539,15 @@ export type logoutResponse401 = {
   status: 401;
 };
 
+export type logoutResponse500 = {
+  data: void;
+  status: 500;
+};
+
 export type logoutResponseSuccess = logoutResponse204 & {
   headers: Headers;
 };
-export type logoutResponseError = logoutResponse401 & {
+export type logoutResponseError = (logoutResponse401 | logoutResponse500) & {
   headers: Headers;
 };
 
@@ -624,9 +674,24 @@ export type startRecoveryResponse200 = {
   status: 200;
 };
 
+export type startRecoveryResponse400 = {
+  data: void;
+  status: 400;
+};
+
 export type startRecoveryResponse401 = {
   data: void;
   status: 401;
+};
+
+export type startRecoveryResponse415 = {
+  data: void;
+  status: 415;
+};
+
+export type startRecoveryResponse422 = {
+  data: void;
+  status: 422;
 };
 
 export type startRecoveryResponse429 = {
@@ -634,11 +699,21 @@ export type startRecoveryResponse429 = {
   status: 429;
 };
 
+export type startRecoveryResponse500 = {
+  data: void;
+  status: 500;
+};
+
 export type startRecoveryResponseSuccess = startRecoveryResponse200 & {
   headers: Headers;
 };
 export type startRecoveryResponseError = (
-  startRecoveryResponse401 | startRecoveryResponse429
+  | startRecoveryResponse400
+  | startRecoveryResponse401
+  | startRecoveryResponse415
+  | startRecoveryResponse422
+  | startRecoveryResponse429
+  | startRecoveryResponse500
 ) & {
   headers: Headers;
 };
@@ -785,9 +860,24 @@ export type rotateRecoveryResponse401 = {
   status: 401;
 };
 
+export type rotateRecoveryResponse415 = {
+  data: void;
+  status: 415;
+};
+
+export type rotateRecoveryResponse422 = {
+  data: void;
+  status: 422;
+};
+
 export type rotateRecoveryResponse429 = {
   data: void;
   status: 429;
+};
+
+export type rotateRecoveryResponse500 = {
+  data: void;
+  status: 500;
 };
 
 export type rotateRecoveryResponseSuccess = rotateRecoveryResponse204 & {
@@ -796,7 +886,10 @@ export type rotateRecoveryResponseSuccess = rotateRecoveryResponse204 & {
 export type rotateRecoveryResponseError = (
   | rotateRecoveryResponse400
   | rotateRecoveryResponse401
+  | rotateRecoveryResponse415
+  | rotateRecoveryResponse422
   | rotateRecoveryResponse429
+  | rotateRecoveryResponse500
 ) & {
   headers: Headers;
 };
@@ -934,10 +1027,17 @@ export type currentSessionResponse401 = {
   status: 401;
 };
 
+export type currentSessionResponse500 = {
+  data: void;
+  status: 500;
+};
+
 export type currentSessionResponseSuccess = currentSessionResponse200 & {
   headers: Headers;
 };
-export type currentSessionResponseError = currentSessionResponse401 & {
+export type currentSessionResponseError = (
+  currentSessionResponse401 | currentSessionResponse500
+) & {
   headers: Headers;
 };
 
@@ -1149,10 +1249,17 @@ export type listSessionsResponse401 = {
   status: 401;
 };
 
+export type listSessionsResponse500 = {
+  data: void;
+  status: 500;
+};
+
 export type listSessionsResponseSuccess = listSessionsResponse200 & {
   headers: Headers;
 };
-export type listSessionsResponseError = listSessionsResponse401 & {
+export type listSessionsResponseError = (
+  listSessionsResponse401 | listSessionsResponse500
+) & {
   headers: Headers;
 };
 
@@ -1343,6 +1450,11 @@ export type endSessionResponse204 = {
   status: 204;
 };
 
+export type endSessionResponse400 = {
+  data: void;
+  status: 400;
+};
+
 export type endSessionResponse401 = {
   data: void;
   status: 401;
@@ -1353,11 +1465,19 @@ export type endSessionResponse404 = {
   status: 404;
 };
 
+export type endSessionResponse500 = {
+  data: void;
+  status: 500;
+};
+
 export type endSessionResponseSuccess = endSessionResponse204 & {
   headers: Headers;
 };
 export type endSessionResponseError = (
-  endSessionResponse401 | endSessionResponse404
+  | endSessionResponse400
+  | endSessionResponse401
+  | endSessionResponse404
+  | endSessionResponse500
 ) & {
   headers: Headers;
 };
@@ -1500,11 +1620,31 @@ export type startSignupResponse409 = {
   status: 409;
 };
 
+export type startSignupResponse415 = {
+  data: void;
+  status: 415;
+};
+
+export type startSignupResponse422 = {
+  data: void;
+  status: 422;
+};
+
+export type startSignupResponse500 = {
+  data: void;
+  status: 500;
+};
+
 export type startSignupResponseSuccess = startSignupResponse200 & {
   headers: Headers;
 };
 export type startSignupResponseError = (
-  startSignupResponse400 | startSignupResponse401 | startSignupResponse409
+  | startSignupResponse400
+  | startSignupResponse401
+  | startSignupResponse409
+  | startSignupResponse415
+  | startSignupResponse422
+  | startSignupResponse500
 ) & {
   headers: Headers;
 };

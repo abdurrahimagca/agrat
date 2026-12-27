@@ -1,0 +1,29 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT failed_logins, CASE WHEN locked_until > now()\n    THEN ceil(extract(epoch FROM locked_until - now()))::bigint END AS login_wait\nFROM agrat.devices WHERE id = $1 AND user_id = $2 FOR UPDATE;\n",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "failed_logins",
+        "type_info": "Int4"
+      },
+      {
+        "ordinal": 1,
+        "name": "login_wait",
+        "type_info": "Int8"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      null
+    ]
+  },
+  "hash": "bac78b88fc6cdae42fb486a47f7a41dcc8c169b82419cf0d0de5aac3daf80461"
+}

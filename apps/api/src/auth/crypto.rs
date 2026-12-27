@@ -9,13 +9,10 @@ use hmac::{Hmac, Mac};
 use serde::{Deserialize, Deserializer, de::Error};
 use sha2::{Digest, Sha256};
 use totp_rs::{Builder, Totp};
-use utoipa::ToSchema;
 
 const NONCE_LEN: usize = 24;
 
 /// A 256-bit key derived on the client, sent as 64 lowercase hex characters.
-#[derive(ToSchema)]
-#[schema(value_type = String, pattern = "^[0-9a-f]{64}$")]
 pub struct LoginKey([u8; 32]);
 
 impl<'de> Deserialize<'de> for LoginKey {

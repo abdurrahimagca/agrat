@@ -55,21 +55,49 @@ cargo clippy --locked --workspace --all-targets -- -D warnings
 bun api:test
 ```
 
-Each domain in `apps/api/src` has a `routes.rs` with its own `router()`, merged in `lib.rs`.
-Register handlers with `routes!` so they also appear in the OpenAPI document. Shared
-dependencies live in `AppState`, and `config.rs` reads all environment variables.
+### Changing the API
 
-After changing the API, regenerate and commit the OpenAPI document and Orval React Query
-client in `packages/api-client`. Generation works without a running server or database.
+Edit [the OpenAPI 3.1 contract](packages/api-spec/openapi.json) first. The first
+operation tag selects the Rust feature and `operationId` names its Axum handler.
+Cargo generates feature-local routers and Serde types in its build directory.
+Orval reads the same file. Commit the updated client after running
 
 ```sh
 bun run --filter @agrat/api-client generate
 bun run --filter @agrat/api-client check
+cargo check --locked
 ```
 
 Import `useHealth` and `useReady` from `@agrat/api-client` under a TanStack
 `QueryClientProvider`. Requests use the same origin. HTTP errors reject the query.
 Stop both services with `bun api:down`. Named volumes retain the data.
+
+The Rust build script supports the subset used here (local schema references,
+objects, string enums, UUIDs, strings, booleans and 64-bit integers). Check it
+when adding a new schema shape. Axum handlers own extraction, HTTP errors,
+headers and cookies. A session-protected operation declares security in OpenAPI
+and takes a `Session` extractor. The contract tests check anonymous access.
+
+Keep each feature's public interface in its `mod.rs`. In `auth`, `api/` handles
+HTTP, `service/` owns business operations and transactions, and `repository/`
+contains SQLx queries. Other features use the public interface. The application
+merges routers in `lib.rs` and shares dependencies through `AppState`.
+
+### Changing queries
+
+Use SQLx checked macros for auth queries. Keep complex queries in
+`apps/api/src/auth/repository/sql/`. The checked-in `.sqlx/` metadata lets
+the first build run offline. After changing queries or migrations, prepare it
+against a local database with all migrations applied (start `bun api:dev` first).
+
+```sh
+cargo install sqlx-cli --version 0.8.6 --locked --no-default-features --features postgres,rustls
+export DATABASE_URL=postgres://agrat:agrat@127.0.0.1:5432/agrat
+cargo sqlx prepare --workspace
+cargo sqlx prepare --workspace --check
+```
+
+Commit the metadata changes with the queries.
 
 ### Accounts
 

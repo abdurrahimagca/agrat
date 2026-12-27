@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM agrat.devices WHERE user_id = $1 AND id =\n             (SELECT device_id FROM agrat.sessions WHERE id = $2)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "a627c6a950e293d4702bdb335bd71f05ffb7ec6b4ccc6b99d19e92bd411bb65a"
+}

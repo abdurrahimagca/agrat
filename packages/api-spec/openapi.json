@@ -27,12 +27,20 @@
         },
         "responses": {
           "200": {
-            "description": "",
+            "description": "Finish a signup or recovery and sign in",
             "content": {
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/SignedIn"
                 }
+              }
+            },
+            "headers": {
+              "Set-Cookie": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Web clients receive separate session and device cookies"
               }
             }
           },
@@ -44,8 +52,20 @@
           },
           "409": {
             "description": "Username taken"
+          },
+          "415": {
+            "description": "Expected application/json"
+          },
+          "422": {
+            "description": "Invalid request fields or key encoding"
+          },
+          "500": {
+            "description": "Internal error"
           }
-        }
+        },
+        "tags": [
+          "auth"
+        ]
       }
     },
     "/auth/login": {
@@ -64,22 +84,64 @@
         },
         "responses": {
           "200": {
-            "description": "",
+            "description": "Sign in on a device",
             "content": {
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/SignedIn"
                 }
               }
+            },
+            "headers": {
+              "Set-Cookie": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Web clients receive separate session and device cookies"
+              }
             }
+          },
+          "400": {
+            "description": "Invalid username"
           },
           "401": {
             "description": "The username, password or code is wrong, or the code was already used"
           },
+          "415": {
+            "description": "Expected application/json"
+          },
+          "422": {
+            "description": "Invalid request fields or key encoding"
+          },
           "429": {
-            "description": "Too many wrong tries. Wait for the seconds in Retry-After"
+            "description": "Too many wrong tries. Wait for the seconds in Retry-After",
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "integer"
+                },
+                "description": "Seconds before the next attempt"
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error"
           }
-        }
+        },
+        "tags": [
+          "auth"
+        ],
+        "parameters": [
+          {
+            "name": "__Host-agrat-device",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Remembered web device"
+          }
+        ]
       }
     },
     "/auth/logout": {
@@ -89,12 +151,34 @@
         "operationId": "logout",
         "responses": {
           "204": {
-            "description": "Signed out"
+            "description": "Signed out",
+            "headers": {
+              "Set-Cookie": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Expire the session cookie"
+              }
+            }
           },
           "401": {
             "description": "Not signed in"
+          },
+          "500": {
+            "description": "Internal error"
           }
-        }
+        },
+        "tags": [
+          "auth"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "session": []
+          }
+        ]
       }
     },
     "/auth/recovery": {
@@ -114,7 +198,7 @@
         },
         "responses": {
           "200": {
-            "description": "",
+            "description": "Start resetting the password and authenticator",
             "content": {
               "application/json": {
                 "schema": {
@@ -123,13 +207,36 @@
               }
             }
           },
+          "400": {
+            "description": "Invalid username"
+          },
           "401": {
             "description": "Invalid recovery credentials"
           },
+          "415": {
+            "description": "Expected application/json"
+          },
+          "422": {
+            "description": "Invalid request fields or key encoding"
+          },
           "429": {
-            "description": "Wait for Retry-After"
+            "description": "Wait for Retry-After",
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "integer"
+                },
+                "description": "Seconds before the next attempt"
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error"
           }
-        }
+        },
+        "tags": [
+          "auth"
+        ]
       }
     },
     "/auth/recovery/rotate": {
@@ -156,10 +263,38 @@
           "401": {
             "description": "Sign in and provide a password and unused code"
           },
+          "415": {
+            "description": "Expected application/json"
+          },
+          "422": {
+            "description": "Invalid request fields or key encoding"
+          },
           "429": {
-            "description": "Wait for Retry-After"
+            "description": "Wait for Retry-After",
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "integer"
+                },
+                "description": "Seconds before the next attempt"
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error"
           }
-        }
+        },
+        "tags": [
+          "auth"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "session": []
+          }
+        ]
       }
     },
     "/auth/session": {
@@ -168,7 +303,7 @@
         "operationId": "current_session",
         "responses": {
           "200": {
-            "description": "",
+            "description": "Who is signed in",
             "content": {
               "application/json": {
                 "schema": {
@@ -179,8 +314,22 @@
           },
           "401": {
             "description": "Not signed in"
+          },
+          "500": {
+            "description": "Internal error"
           }
-        }
+        },
+        "tags": [
+          "auth"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "session": []
+          }
+        ]
       }
     },
     "/auth/sessions": {
@@ -189,7 +338,7 @@
         "operationId": "list_sessions",
         "responses": {
           "200": {
-            "description": "",
+            "description": "Every signed-in device",
             "content": {
               "application/json": {
                 "schema": {
@@ -203,8 +352,22 @@
           },
           "401": {
             "description": "Not signed in"
+          },
+          "500": {
+            "description": "Internal error"
           }
-        }
+        },
+        "tags": [
+          "auth"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "session": []
+          }
+        ]
       }
     },
     "/auth/sessions/{id}": {
@@ -231,8 +394,25 @@
           },
           "404": {
             "description": "This account has no such session"
+          },
+          "500": {
+            "description": "Internal error"
+          },
+          "400": {
+            "description": "Invalid session UUID"
           }
-        }
+        },
+        "tags": [
+          "auth"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "session": []
+          }
+        ]
       }
     },
     "/auth/signup": {
@@ -251,7 +431,7 @@
         },
         "responses": {
           "200": {
-            "description": "",
+            "description": "Start creating an account",
             "content": {
               "application/json": {
                 "schema": {
@@ -268,8 +448,20 @@
           },
           "409": {
             "description": "Username taken"
+          },
+          "415": {
+            "description": "Expected application/json"
+          },
+          "422": {
+            "description": "Invalid request fields or key encoding"
+          },
+          "500": {
+            "description": "Internal error"
           }
-        }
+        },
+        "tags": [
+          "auth"
+        ]
       }
     },
     "/health": {
@@ -279,7 +471,10 @@
           "200": {
             "description": "Server is running"
           }
-        }
+        },
+        "tags": [
+          "health"
+        ]
       }
     },
     "/ready": {
@@ -292,7 +487,10 @@
           "503": {
             "description": "Postgres is unavailable"
           }
-        }
+        },
+        "tags": [
+          "health"
+        ]
       }
     }
   },
@@ -535,6 +733,17 @@
             "type": "string"
           }
         }
+      }
+    },
+    "securitySchemes": {
+      "bearer": {
+        "type": "http",
+        "scheme": "bearer"
+      },
+      "session": {
+        "type": "apiKey",
+        "in": "cookie",
+        "name": "__Host-agrat"
       }
     }
   }

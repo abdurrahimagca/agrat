@@ -1,0 +1,22 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT id FROM agrat.users WHERE id =\n             (SELECT user_id FROM agrat.enrollments WHERE token_hash = $1) FOR UPDATE",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Bytea"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "1961311e4a49585408e747f1f1c0becbc8c0803bc77b7e497546d144e2768112"
+}

@@ -1,0 +1,41 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT id, id = $2 AS \"current!\",\n    extract(epoch FROM created_at)::bigint AS \"created_at!\",\n    extract(epoch FROM last_used_at)::bigint AS \"last_used_at!\"\nFROM agrat.sessions\nWHERE user_id = $1 AND last_used_at > now() - interval '90 days'\nORDER BY agrat.sessions.created_at DESC;\n",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "current!",
+        "type_info": "Bool"
+      },
+      {
+        "ordinal": 2,
+        "name": "created_at!",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 3,
+        "name": "last_used_at!",
+        "type_info": "Int8"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "f03e9ea1467be502230e0e019e2f1628ca85229a452625bf2a5a764d3ab49f2b"
+}

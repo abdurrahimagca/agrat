@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM agrat.devices\n         WHERE user_id = $1 AND last_login_at <= now() - interval '400 days'",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "58b285401325ad408b3dbf1b4d3a567db3ea4a123b83cd48c0af43e306d10845"
+}

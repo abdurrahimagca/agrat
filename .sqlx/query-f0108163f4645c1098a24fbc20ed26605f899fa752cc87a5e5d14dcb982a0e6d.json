@@ -1,0 +1,22 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT code_hash FROM agrat.invites WHERE code_hash =\n             (SELECT invite_hash FROM agrat.enrollments WHERE token_hash = $1) FOR UPDATE",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "code_hash",
+        "type_info": "Bytea"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Bytea"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "f0108163f4645c1098a24fbc20ed26605f899fa752cc87a5e5d14dcb982a0e6d"
+}

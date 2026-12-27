@@ -1,0 +1,76 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT id, password_verifier, recovery_verifier, kit_verifier, totp_secret,\n    last_totp_step, failed_logins, failed_recoveries,\n    CASE WHEN locked_until > now()\n        THEN ceil(extract(epoch FROM locked_until - now()))::bigint END AS login_wait,\n    CASE WHEN recovery_locked_until > now()\n        THEN ceil(extract(epoch FROM recovery_locked_until - now()))::bigint\n        END AS recovery_wait\nFROM agrat.users WHERE username = $1 FOR UPDATE;\n",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "password_verifier",
+        "type_info": "Bytea"
+      },
+      {
+        "ordinal": 2,
+        "name": "recovery_verifier",
+        "type_info": "Bytea"
+      },
+      {
+        "ordinal": 3,
+        "name": "kit_verifier",
+        "type_info": "Bytea"
+      },
+      {
+        "ordinal": 4,
+        "name": "totp_secret",
+        "type_info": "Bytea"
+      },
+      {
+        "ordinal": 5,
+        "name": "last_totp_step",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 6,
+        "name": "failed_logins",
+        "type_info": "Int4"
+      },
+      {
+        "ordinal": 7,
+        "name": "failed_recoveries",
+        "type_info": "Int4"
+      },
+      {
+        "ordinal": 8,
+        "name": "login_wait",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 9,
+        "name": "recovery_wait",
+        "type_info": "Int8"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      true,
+      false,
+      false,
+      false,
+      false,
+      null,
+      null
+    ]
+  },
+  "hash": "06bcf5c4c0ee0cda77f05bc2d9c85ef7ab5846465f99fe32b64634b90172f187"
+}

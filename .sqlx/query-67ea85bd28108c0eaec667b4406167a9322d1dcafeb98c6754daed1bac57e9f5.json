@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM agrat.sessions\n         WHERE user_id = $1 AND last_used_at <= now() - interval '90 days'",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "67ea85bd28108c0eaec667b4406167a9322d1dcafeb98c6754daed1bac57e9f5"
+}

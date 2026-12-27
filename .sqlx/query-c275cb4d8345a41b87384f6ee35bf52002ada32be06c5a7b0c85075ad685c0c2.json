@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM agrat.invites WHERE code_hash = $1 AND expires_at > now()",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Bytea"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "c275cb4d8345a41b87384f6ee35bf52002ada32be06c5a7b0c85075ad685c0c2"
+}

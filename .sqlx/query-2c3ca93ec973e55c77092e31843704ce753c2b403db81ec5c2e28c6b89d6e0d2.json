@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO agrat.invites (code_hash) VALUES ($1)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Bytea"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "2c3ca93ec973e55c77092e31843704ce753c2b403db81ec5c2e28c6b89d6e0d2"
+}

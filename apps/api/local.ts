@@ -15,6 +15,8 @@ const localSecret = async (name: string, bytes: number) => {
 
 const env = {
   ...process.env,
+  // The first build runs before the server applies migrations.
+  SQLX_OFFLINE: "true",
   DATABASE_URL: "postgres://agrat:agrat@127.0.0.1:5432/agrat",
   AUTH_SECRET: await localSecret("auth-secret", 32),
   S3_ENDPOINT: "http://127.0.0.1:8333",

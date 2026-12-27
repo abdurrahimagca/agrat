@@ -26,17 +26,14 @@ pub struct Credentials {
 }
 
 pub async fn username_taken(tx: &mut Tx, username: &str) -> sqlx::Result<bool> {
-    sqlx::query_scalar!(
-        r#"SELECT EXISTS (SELECT FROM agrat.users WHERE username = $1) AS "taken!""#,
-        username
-    )
-    .fetch_one(&mut **tx)
-    .await
+    sqlx::query_file_scalar!("src/auth/repository/sql/users/username_taken.sql", username)
+        .fetch_one(&mut **tx)
+        .await
 }
 
 /// The row lock makes parallel tries count one by one.
 pub async fn lock(tx: &mut Tx, username: &str) -> sqlx::Result<Option<User>> {
-    sqlx::query_file_as!(User, "src/auth/repository/sql/lock_user.sql", username)
+    sqlx::query_file_as!(User, "src/auth/repository/sql/users/lock.sql", username)
         .fetch_optional(&mut **tx)
         .await
 }
@@ -48,11 +45,8 @@ pub async fn create(
     username: &str,
     credentials: &Credentials,
 ) -> sqlx::Result<bool> {
-    let inserted = sqlx::query!(
-        "INSERT INTO agrat.users
-             (id, username, password_verifier, recovery_verifier, kit_verifier,
-              totp_secret, last_totp_step)
-         VALUES ($1, $2, $3, $4, $5, $6, $7) ON CONFLICT (username) DO NOTHING",
+    let inserted = sqlx::query_file!(
+        "src/auth/repository/sql/users/create.sql",
         id,
         username,
         &credentials.password_verifier,
@@ -73,7 +67,7 @@ pub async fn replace_credentials(
     credentials: &Credentials,
 ) -> sqlx::Result<bool> {
     let updated = sqlx::query_file!(
-        "src/auth/repository/sql/replace_credentials.sql",
+        "src/auth/repository/sql/users/replace_credentials.sql",
         id,
         &credentials.password_verifier,
         &credentials.recovery_verifier,
@@ -93,11 +87,8 @@ pub async fn replace_kit(
     kit_verifier: &[u8],
     recovery_verifier: &[u8],
 ) -> sqlx::Result<bool> {
-    let updated = sqlx::query!(
-        "UPDATE agrat.users
-         SET kit_verifier = $2, recovery_verifier = $3,
-             failed_recoveries = 0, recovery_locked_until = NULL
-         WHERE id = $1 AND kit_verifier IS DISTINCT FROM $2",
+    let updated = sqlx::query_file!(
+        "src/auth/repository/sql/users/replace_kit.sql",
         id,
         kit_verifier,
         recovery_verifier
@@ -108,8 +99,8 @@ pub async fn replace_kit(
 }
 
 pub async fn record_code(tx: &mut Tx, id: Uuid, totp_step: i64) -> sqlx::Result<()> {
-    sqlx::query!(
-        "UPDATE agrat.users SET last_totp_step = $2 WHERE id = $1",
+    sqlx::query_file!(
+        "src/auth/repository/sql/users/record_code.sql",
         id,
         totp_step
     )
@@ -119,12 +110,9 @@ pub async fn record_code(tx: &mut Tx, id: Uuid, totp_step: i64) -> sqlx::Result<
 }
 
 pub async fn clear_failed_logins(tx: &mut Tx, id: Uuid) -> sqlx::Result<()> {
-    sqlx::query!(
-        "UPDATE agrat.users SET failed_logins = 0, locked_until = NULL WHERE id = $1",
-        id
-    )
-    .execute(&mut **tx)
-    .await?;
+    sqlx::query_file!("src/auth/repository/sql/users/clear_failed_logins.sql", id)
+        .execute(&mut **tx)
+        .await?;
     Ok(())
 }
 
@@ -133,10 +121,8 @@ pub async fn record_failed_login(
     id: Uuid,
     lock_minutes: Option<i32>,
 ) -> sqlx::Result<()> {
-    sqlx::query!(
-        "UPDATE agrat.users
-         SET failed_logins = failed_logins + 1, locked_until = now() + make_interval(mins => $2)
-         WHERE id = $1",
+    sqlx::query_file!(
+        "src/auth/repository/sql/users/record_failed_login.sql",
         id,
         lock_minutes
     )
@@ -146,13 +132,9 @@ pub async fn record_failed_login(
 }
 
 pub async fn record_recovery(tx: &mut Tx, id: Uuid) -> sqlx::Result<()> {
-    sqlx::query!(
-        "UPDATE agrat.users SET failed_recoveries = 0, recovery_locked_until = NULL
-         WHERE id = $1",
-        id
-    )
-    .execute(&mut **tx)
-    .await?;
+    sqlx::query_file!("src/auth/repository/sql/users/record_recovery.sql", id)
+        .execute(&mut **tx)
+        .await?;
     Ok(())
 }
 
@@ -161,11 +143,8 @@ pub async fn record_failed_recovery(
     id: Uuid,
     lock_minutes: Option<i32>,
 ) -> sqlx::Result<()> {
-    sqlx::query!(
-        "UPDATE agrat.users
-         SET failed_recoveries = failed_recoveries + 1,
-             recovery_locked_until = now() + make_interval(mins => $2)
-         WHERE id = $1",
+    sqlx::query_file!(
+        "src/auth/repository/sql/users/record_failed_recovery.sql",
         id,
         lock_minutes
     )

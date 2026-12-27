@@ -18,9 +18,8 @@ pub struct Tries {
 }
 
 pub async fn find(db: &PgPool, token: String) -> sqlx::Result<Option<Device>> {
-    let id: Option<Uuid> = sqlx::query_scalar!(
-        "SELECT id FROM agrat.devices
-         WHERE token_hash = $1 AND last_login_at > now() - interval '400 days'",
+    let id: Option<Uuid> = sqlx::query_file_scalar!(
+        "src/auth/repository/sql/devices/find.sql",
         crypto::hash(&token)
     )
     .fetch_optional(db)
@@ -33,7 +32,7 @@ pub async fn find(db: &PgPool, token: String) -> sqlx::Result<Option<Device>> {
 pub async fn lock(tx: &mut Tx, user_id: Uuid, id: Uuid) -> sqlx::Result<Option<Tries>> {
     sqlx::query_file_as!(
         Tries,
-        "src/auth/repository/sql/lock_device.sql",
+        "src/auth/repository/sql/devices/lock.sql",
         id,
         user_id
     )
@@ -42,9 +41,8 @@ pub async fn lock(tx: &mut Tx, user_id: Uuid, id: Uuid) -> sqlx::Result<Option<T
 }
 
 pub async fn create(tx: &mut Tx, user_id: Uuid) -> sqlx::Result<Device> {
-    sqlx::query!(
-        "DELETE FROM agrat.devices
-         WHERE user_id = $1 AND last_login_at <= now() - interval '400 days'",
+    sqlx::query_file!(
+        "src/auth/repository/sql/devices/delete_expired.sql",
         user_id
     )
     .execute(&mut **tx)
@@ -53,8 +51,8 @@ pub async fn create(tx: &mut Tx, user_id: Uuid) -> sqlx::Result<Device> {
         id: Uuid::new_v4(),
         token: crypto::new_token(),
     };
-    sqlx::query!(
-        "INSERT INTO agrat.devices (id, token_hash, user_id) VALUES ($1, $2, $3)",
+    sqlx::query_file!(
+        "src/auth/repository/sql/devices/create.sql",
         device.id,
         crypto::hash(&device.token),
         user_id
@@ -65,13 +63,9 @@ pub async fn create(tx: &mut Tx, user_id: Uuid) -> sqlx::Result<Device> {
 }
 
 pub async fn record_login(tx: &mut Tx, id: Uuid) -> sqlx::Result<()> {
-    sqlx::query!(
-        "UPDATE agrat.devices SET failed_logins = 0, locked_until = NULL, last_login_at = now()
-         WHERE id = $1",
-        id
-    )
-    .execute(&mut **tx)
-    .await?;
+    sqlx::query_file!("src/auth/repository/sql/devices/record_login.sql", id)
+        .execute(&mut **tx)
+        .await?;
     Ok(())
 }
 
@@ -80,10 +74,8 @@ pub async fn record_failed_login(
     id: Uuid,
     lock_minutes: Option<i32>,
 ) -> sqlx::Result<()> {
-    sqlx::query!(
-        "UPDATE agrat.devices
-         SET failed_logins = failed_logins + 1, locked_until = now() + make_interval(mins => $2)
-         WHERE id = $1",
+    sqlx::query_file!(
+        "src/auth/repository/sql/devices/record_failed_login.sql",
         id,
         lock_minutes
     )
@@ -95,9 +87,8 @@ pub async fn record_failed_login(
 /// Forgets the device behind a session, which also ends its sessions. Returns
 /// false if the user has no such session.
 pub async fn forget(db: &PgPool, user_id: Uuid, session_id: Uuid) -> sqlx::Result<bool> {
-    let deleted = sqlx::query!(
-        "DELETE FROM agrat.devices WHERE user_id = $1 AND id =
-             (SELECT device_id FROM agrat.sessions WHERE id = $2)",
+    let deleted = sqlx::query_file!(
+        "src/auth/repository/sql/devices/forget.sql",
         user_id,
         session_id
     )
@@ -108,7 +99,7 @@ pub async fn forget(db: &PgPool, user_id: Uuid, session_id: Uuid) -> sqlx::Resul
 
 /// Forgets every device, which also ends every session.
 pub async fn forget_all(tx: &mut Tx, user_id: Uuid) -> sqlx::Result<()> {
-    sqlx::query!("DELETE FROM agrat.devices WHERE user_id = $1", user_id)
+    sqlx::query_file!("src/auth/repository/sql/devices/forget_all.sql", user_id)
         .execute(&mut **tx)
         .await?;
     Ok(())

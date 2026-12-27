@@ -13,7 +13,7 @@ async fn health() -> StatusCode {
 }
 
 async fn ready(State(db): State<PgPool>) -> StatusCode {
-    let probe = sqlx::query("SELECT 1").execute(&db);
+    let probe = sqlx::query_file_scalar!("src/health/sql/ready.sql").fetch_one(&db);
     match tokio::time::timeout(Duration::from_secs(2), probe).await {
         Ok(Ok(_)) => StatusCode::OK,
         _ => StatusCode::SERVICE_UNAVAILABLE,

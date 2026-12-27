@@ -31,14 +31,19 @@ and run `bun run smoke` from that directory. Set `WEB_URL` for a different origi
 
 ## Rust API
 
-Install Rust with rustup, Bun and Docker Compose.
+Install Rust with rustup, Bun, Node.js 24 for Orval and Docker Compose.
 `rust-toolchain.toml` pins the Rust version.
 From the repository root, start the local services and API with
 
 ```sh
 bun install --frozen-lockfile
+cargo install sqlx-cli --version 0.8.6 --locked --no-default-features --features postgres,rustls
+bun api:prepare
 bun api:dev
 ```
+
+If port 5432 is taken, set `AGRAT_POSTGRES_PORT` in your shell before running
+the API commands. Use the same value for preparation, development and tests.
 
 The API applies pending SQLx migrations before listening on `127.0.0.1:3000`.
 Set `API_ADDR` to override the address. `GET /health` checks the process.
@@ -60,10 +65,11 @@ bun api:test
 Edit [the OpenAPI 3.1 contract](packages/api-spec/openapi.json) first. The first
 operation tag selects the Rust feature and `operationId` names its Axum handler.
 Cargo generates feature-local routers and Serde types in its build directory.
-Orval reads the same file. Commit the updated client after running
+Orval reads the same file during `bun install`, including in CI. After editing
+the contract, refresh the ignored TypeScript client and check both sides.
 
 ```sh
-bun run --filter @agrat/api-client generate
+bun api:client
 bun run --filter @agrat/api-client check
 cargo check --locked
 ```
@@ -85,19 +91,14 @@ merges routers in `lib.rs` and shares dependencies through `AppState`.
 
 ### Changing queries
 
-Use SQLx checked macros for auth queries. Keep complex queries in
-`apps/api/src/auth/repository/sql/`. The checked-in `.sqlx/` metadata lets
-the first build run offline. After changing queries or migrations, prepare it
-against a local database with all migrations applied (start `bun api:dev` first).
+Keep each application query in a single SQL file. Auth queries live in
+`apps/api/src/auth/repository/sql/<entity>/`. Rust calls them with SQLx's
+checked `query_file!`, `query_file_as!` and `query_file_scalar!` macros.
 
-```sh
-cargo install sqlx-cli --version 0.8.6 --locked --no-default-features --features postgres,rustls
-export DATABASE_URL=postgres://agrat:agrat@127.0.0.1:5432/agrat
-cargo sqlx prepare --workspace
-cargo sqlx prepare --workspace --check
-```
-
-Commit the metadata changes with the queries.
+Run `bun api:prepare` on a fresh checkout and after query or migration changes.
+It starts Postgres, applies migrations and generates ignored `.sqlx/` metadata
+for offline builds. CI runs the same command before Clippy and tests.
+Commit the SQL sources and migrations only.
 
 ### Accounts
 

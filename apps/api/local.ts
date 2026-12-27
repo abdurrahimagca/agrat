@@ -13,11 +13,11 @@ const localSecret = async (name: string, bytes: number) => {
   return readFileSync(file, "utf8").trim();
 };
 
+const port = process.env.AGRAT_POSTGRES_PORT || "5432";
 const env = {
   ...process.env,
-  // The first build runs before the server applies migrations.
   SQLX_OFFLINE: "true",
-  DATABASE_URL: "postgres://agrat:agrat@127.0.0.1:5432/agrat",
+  DATABASE_URL: `postgres://agrat:agrat@127.0.0.1:${port}/agrat`,
   AUTH_SECRET: await localSecret("auth-secret", 32),
   S3_ENDPOINT: "http://127.0.0.1:8333",
   S3_BUCKET: "agrat-files",
@@ -31,7 +31,21 @@ if (Bun.argv[2] === "down") {
   process.exit(0);
 }
 
-await $`docker compose up -d --wait postgres s3`.env(env);
+const prepare = Bun.argv[2] === "prepare";
+const services = prepare ? ["postgres"] : ["postgres", "s3"];
+await $`docker compose up -d --wait ${services}`.env(env);
+
+if (prepare) {
+  // Keep the migration history in public even after the agrat schema exists.
+  const online = {
+    ...env,
+    SQLX_OFFLINE: "false",
+    DATABASE_URL: env.DATABASE_URL + "?options[search_path]=public,agrat",
+  };
+  await $`cargo sqlx migrate run --source apps/api/migrations`.env(online);
+  await $`cargo sqlx prepare --workspace`.env(online);
+  process.exit(0);
+}
 
 const weed = (command: string) =>
   $`docker compose exec -T s3 weed shell < ${Buffer.from(command)}`

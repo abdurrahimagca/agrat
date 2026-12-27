@@ -22,16 +22,15 @@ pub async fn replace(tx: &mut Tx, token: &str, enrollment: &PendingEnrollment) -
         Owner::Invite(hash) => (Some(hash), None),
         Owner::User(id) => (None, Some(id)),
     };
-    sqlx::query!(
-        "DELETE FROM agrat.enrollments WHERE invite_hash = $1 OR user_id = $2",
+    sqlx::query_file!(
+        "src/auth/repository/sql/enrollments/delete_pending.sql",
         invite_hash,
         user_id
     )
     .execute(&mut **tx)
     .await?;
-    sqlx::query!(
-        "INSERT INTO agrat.enrollments (token_hash, invite_hash, user_id, username, totp_secret)
-         VALUES ($1, $2, $3, $4, $5)",
+    sqlx::query_file!(
+        "src/auth/repository/sql/enrollments/create.sql",
         crypto::hash(token),
         invite_hash,
         user_id,
@@ -46,24 +45,21 @@ pub async fn replace(tx: &mut Tx, token: &str, enrollment: &PendingEnrollment) -
 /// Removes the enrollment, so it works once. Rolling back keeps it.
 pub async fn take(tx: &mut Tx, token: &str) -> sqlx::Result<Option<PendingEnrollment>> {
     let token_hash = crypto::hash(token);
-    sqlx::query!(
-        "SELECT id FROM agrat.users WHERE id =
-             (SELECT user_id FROM agrat.enrollments WHERE token_hash = $1) FOR UPDATE",
+    sqlx::query_file!(
+        "src/auth/repository/sql/enrollments/lock_user.sql",
         &token_hash
     )
     .fetch_optional(&mut **tx)
     .await?;
-    sqlx::query!(
-        "SELECT code_hash FROM agrat.invites WHERE code_hash =
-             (SELECT invite_hash FROM agrat.enrollments WHERE token_hash = $1) FOR UPDATE",
+    sqlx::query_file!(
+        "src/auth/repository/sql/enrollments/lock_invite.sql",
         &token_hash
     )
     .fetch_optional(&mut **tx)
     .await?;
-    let row: Option<EnrollmentRow> = sqlx::query_as!(
+    let row: Option<EnrollmentRow> = sqlx::query_file_as!(
         EnrollmentRow,
-        "DELETE FROM agrat.enrollments WHERE token_hash = $1 AND expires_at > now()
-         RETURNING invite_hash, user_id, username, totp_secret",
+        "src/auth/repository/sql/enrollments/take.sql",
         &token_hash
     )
     .fetch_optional(&mut **tx)
@@ -94,8 +90,11 @@ impl EnrollmentRow {
 }
 
 pub async fn cancel_recovery(tx: &mut Tx, user_id: Uuid) -> sqlx::Result<()> {
-    sqlx::query!("DELETE FROM agrat.enrollments WHERE user_id = $1", user_id)
-        .execute(&mut **tx)
-        .await?;
+    sqlx::query_file!(
+        "src/auth/repository/sql/enrollments/cancel_recovery.sql",
+        user_id
+    )
+    .execute(&mut **tx)
+    .await?;
     Ok(())
 }

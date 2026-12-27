@@ -1,4 +1,6 @@
+pub mod auth;
 pub mod config;
+mod error;
 mod health;
 pub mod state;
 pub mod storage;
@@ -14,7 +16,9 @@ use state::AppState;
 struct ApiDoc;
 
 fn routes() -> OpenApiRouter<AppState> {
-    OpenApiRouter::with_openapi(ApiDoc::openapi()).merge(health::router())
+    OpenApiRouter::with_openapi(ApiDoc::openapi())
+        .merge(health::router())
+        .merge(auth::router())
 }
 
 pub fn router(state: AppState) -> Router {

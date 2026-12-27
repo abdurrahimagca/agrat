@@ -9,14 +9,22 @@ default-run = "agrat-api"
 
 [dependencies]
 axum = { version = "0.8", features = ["macros"] }
-tower-http = { version = "0.6", features = ["fs"] }
+tower-http = { version = "0.6", features = ["fs", "set-header"] }
 object_store = { version = "0.12", default-features = false, features = ["aws", "tls-webpki-roots"] }
 reqwest = { version = "0.12", default-features = false }
-uuid = { version = "1", features = ["v4"] }
-sqlx = { version = "0.8", default-features = false, features = ["runtime-tokio", "tls-rustls", "postgres", "migrate", "macros"] }
+uuid = { version = "1", features = ["serde", "v4"] }
+sqlx = { version = "0.8", default-features = false, features = ["runtime-tokio", "tls-rustls", "postgres", "migrate", "macros", "uuid"] }
 tokio = { version = "1", features = ["macros", "rt-multi-thread", "net", "signal", "time"] }
-utoipa = "5"
+utoipa = { version = "5", features = ["uuid"] }
 utoipa-axum = "0.2"
+hmac = "0.13"
+sha2 = "0.11"
+chacha20poly1305 = "0.11"
+getrandom = "0.4"
+data-encoding = "2"
+serde = { version = "1", features = ["derive"] }
+totp-rs = { version = "6", default-features = false, features = ["std"] }
 
 [dev-dependencies]
+serde_json = "1"
 tower = { version = "0.5", features = ["util"] }

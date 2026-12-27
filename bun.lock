@@ -12,6 +12,7 @@
         "@agrat/tokens": "workspace:*",
         "@fontsource-variable/geist": "^5.3.1",
         "@fontsource-variable/literata": "^5.3.1",
+        "@noble/hashes": "^2.5.1",
         "@tanstack/react-query": "^5.90.0",
         "lucide-react": "^1.0.0",
         "react": "^19.0.0",
@@ -112,6 +113,8 @@
     "@fontsource-variable/geist": ["@fontsource-variable/geist@5.3.1", "", {}, "sha512-s87HOQJ5W0CjbcUleorSPFCZHs/P8i/a3Pl/OWU6U0LAKJAY01HuwVe2JRshu0agZCQnuf8SYDZDp0RuBWN38w=="],
 
     "@fontsource-variable/literata": ["@fontsource-variable/literata@5.3.1", "", {}, "sha512-7RoXGs8zRVm1XR8YIkRrc07hTm+63elDGzMLqBpxI4k99USlITpRBhAYUK7gpl/rNY1ZrMGAdHbi9yg7omPthA=="],
+
+    "@noble/hashes": ["@noble/hashes@2.5.1", "", {}, "sha512-mhnBGOEFngMqupzVZ3fN0kiDrb5SMM9mXnG3FE4FlUSR+wRlaUr1P5GGvTc7aaiZfW5ZtDwPMILuy7IyNpIE4g=="],
 
     "@orval/angular": ["@orval/angular@8.55.0", "", { "dependencies": { "@orval/core": "8.55.0" } }, "sha512-VnBg7cFy8OD/YHKFAQP+zhgDCp6R/BF/8u+CbUoJUuS8Qx5LITjle4k8BzQ9+NBGaXz0JSJIi7qzyLfSiJoxcQ=="],
 

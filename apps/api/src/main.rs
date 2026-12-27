@@ -1,4 +1,4 @@
-use agrat_api::{config::Config, state::AppState, storage::Storage};
+use agrat_api::{auth::AuthKeys, config::Config, state::AppState, storage::Storage};
 use sqlx::{PgPool, postgres::PgConnectOptions};
 use tokio::{
     net::TcpListener,
@@ -21,7 +21,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     eprintln!("Listening on {}", listener.local_addr()?);
     let mut interrupt = signal(SignalKind::interrupt())?;
     let mut terminate = signal(SignalKind::terminate())?;
-    let app = agrat_api::router(AppState { db, storage });
+    let auth = AuthKeys::new(&config.auth_secret);
+    let app = agrat_api::router(AppState { db, storage, auth });
     axum::serve(listener, app)
         .with_graceful_shutdown(async move {
             tokio::select! {

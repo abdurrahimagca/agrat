@@ -71,6 +71,54 @@ Import `useHealth` and `useReady` from `@agrat/api-client` under a TanStack
 `QueryClientProvider`. Requests use the same origin. HTTP errors reject the query.
 Stop both services with `bun api:down`. Named volumes retain the data.
 
+### Accounts
+
+Choose a pseudonymous username (3–32 ASCII letters, digits or underscores,
+stored lowercase). Sign-in requires a password and a fresh authenticator code.
+The internal UUID stays private. No email, real name or phone is required.
+A signup invite works once within seven days. Print one with
+
+```sh
+bun api:invite
+```
+
+Start with `POST /auth/signup` or `POST /auth/recovery`. Finish within 15 minutes
+at `POST /auth/enrollment` with a new authenticator code, password credential and
+fresh recovery credentials. Recovery replaces the old credentials and ends all
+previous sessions. Login and recovery have independent failed-attempt cooldowns.
+
+A device that signed in before has its own login cooldown, so strangers who lock the
+account can't lock out its owner. Browsers prove this with a cookie. Native apps keep
+`device_token` after signing out and send it with the next sign-in. A device is forgotten
+after 400 days without a sign-in, after a recovery, or when its session is ended from
+another device.
+
+Use `apps/web/recovery.ts` to create the kit and derive credentials locally.
+Save the username, random key and custom question together. Keep the answer
+separate. Choose several unrelated words (at least 20 characters). A predictable
+answer leaves a stolen kit at risk. Send only the nested `recovery` credentials.
+Treat derived credentials as secrets and exclude them from logs and caches.
+
+Recovery needs the kit and the secret answer, whether the password, the authenticator
+or both are lost. Only wrong answers alongside a correct kit count towards its cooldown,
+so knowing a username isn't enough to block recovery.
+
+To replace a kit, sign in and call `POST /auth/recovery/rotate` with the password
+credential, a fresh TOTP code and new recovery credentials. This cancels pending
+recovery. Existing numeric account IDs still work as usernames after migration
+0003. Those users must rotate once to enable recovery under the new rules.
+
+The API and recovery helper are ready for UI integration. File encryption is
+pending. When implemented, rewrap the account key with the new local wrapping
+key and save it atomically with the verifiers during rotation and recovery.
+
+`AUTH_SECRET` is 64 lowercase hex characters, for example from `openssl rand -hex 32`.
+Locally the startup script generates it in `apps/api/.env.auth-secret`. In production,
+back it up apart from the database. Without it nobody can sign in or recover an account.
+
+Web clients get the session in a `Secure` cookie, so serve the app over HTTPS.
+Browsers other than Safari also accept it on localhost.
+
 ### S3-compatible storage
 
 For another provider, set `S3_ENDPOINT` to the HTTPS origin without a bucket

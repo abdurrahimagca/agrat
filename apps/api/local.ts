@@ -2,22 +2,26 @@ import { randomBytes } from "node:crypto";
 import { readFileSync, writeFileSync } from "node:fs";
 import { $ } from "bun";
 
-const secretFile = "apps/api/.env.s3-secret";
-if (!(await Bun.file(secretFile).exists())) {
-  writeFileSync(secretFile, randomBytes(24).toString("hex"), {
-    mode: 0o600,
-    flag: "wx",
-  });
-}
+const localSecret = async (name: string, bytes: number) => {
+  const file = `apps/api/.env.${name}`;
+  if (!(await Bun.file(file).exists())) {
+    writeFileSync(file, randomBytes(bytes).toString("hex"), {
+      mode: 0o600,
+      flag: "wx",
+    });
+  }
+  return readFileSync(file, "utf8").trim();
+};
 
 const env = {
   ...process.env,
   DATABASE_URL: "postgres://agrat:agrat@127.0.0.1:5432/agrat",
+  AUTH_SECRET: await localSecret("auth-secret", 32),
   S3_ENDPOINT: "http://127.0.0.1:8333",
   S3_BUCKET: "agrat-files",
   S3_REGION: "us-east-1",
   S3_ACCESS_KEY_ID: "agrat-local",
-  S3_SECRET_ACCESS_KEY: readFileSync(secretFile, "utf8").trim(),
+  S3_SECRET_ACCESS_KEY: await localSecret("s3-secret", 24),
 };
 
 if (Bun.argv[2] === "down") {
@@ -44,10 +48,13 @@ if (!(await bucketExists())) {
     throw new Error(`Could not create the local S3 bucket:\n${output}`);
 }
 
-const args =
-  Bun.argv[2] === "test"
-    ? ["test", "--locked", "--workspace", "--", "--include-ignored"]
-    : ["run", "--locked", "-p", "agrat-api"];
+const commands: Record<string, string[]> = {
+  dev: ["run", "--locked", "-p", "agrat-api"],
+  invite: ["run", "--quiet", "--locked", "-p", "agrat-api", "--bin", "invite"],
+  test: ["test", "--locked", "--workspace", "--", "--include-ignored"],
+};
+const args = commands[Bun.argv[2] ?? "dev"];
+if (!args) throw new Error(`Unknown command: ${Bun.argv[2]}`);
 const cargo = Bun.spawn(["cargo", ...args], {
   env,
   stdout: "inherit",

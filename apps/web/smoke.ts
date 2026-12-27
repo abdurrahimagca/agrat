@@ -32,6 +32,13 @@ const checkWidth = async (page: Page) =>
 function tools(page: Page, width: number) {
   const click = (name: string) => page.getByRole('button', { name, exact: true }).click()
   const field = (name: string) => page.getByRole('textbox', { name, exact: true })
+  const choose = (name: string) => page.getByRole('menuitem', { name, exact: true }).click()
+  // One box per digit. Typing moves along.
+  const enterCode = async (code: string) => {
+    await field('Authenticator code').click()
+    await page.keyboard.press('Home')
+    await page.keyboard.type(code)
+  }
   // Password fields have no role.
   const secret = (name: string) => page.getByLabel(name, { exact: true })
   const screen = async (title: string) => {
@@ -45,15 +52,15 @@ function tools(page: Page, width: number) {
     if (width < 900) await open.click()
     await click('Personal menu')
     if (shots) await page.screenshot({ path: `${shots}/${width}-Personal menu.png` })
-    await click('Sign out')
+    await choose('Sign out')
     await screen('Sign in')
   }
   const home = () => page.getByRole('main').getByRole('button', { name: 'New' }).waitFor()
-  return { click, field, secret, screen, alert, signOut, home }
+  return { click, choose, enterCode, field, secret, screen, alert, signOut, home }
 }
 
 async function accounts(page: Page, width: number) {
-  const { click, field, secret, screen, alert, signOut, home } = tools(page, width)
+  const { click, enterCode, field, secret, screen, alert, signOut, home } = tools(page, width)
 
   // The same steps end a signup and a recovery.
   async function enroll(action: string) {
@@ -78,12 +85,12 @@ async function accounts(page: Page, width: number) {
     await screen('Authenticator')
     const setupKey = await field('Setup key').inputValue()
     const code = totp(setupKey)
-    await field('Authenticator code').fill(String((Number(code) + 1) % 1_000_000).padStart(6, '0'))
+    await enterCode(String((Number(code) + 1) % 1_000_000).padStart(6, '0'))
     await click(action)
     await alert('Wrong code, or more than 15 minutes passed')
     // Coming back from the authenticator app must not lose the signup.
     await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
-    await field('Authenticator code').fill(totp(setupKey))
+    await enterCode(totp(setupKey))
     await click(action)
     await home()
     return { password, answer, kit, setupKey }
@@ -111,7 +118,7 @@ async function accounts(page: Page, width: number) {
   await nextStep()
   await field('Username').fill(username.toUpperCase())
   await secret('Password').fill(first.password + 'x')
-  await field('Authenticator code').fill(totp(first.setupKey))
+  await enterCode(totp(first.setupKey))
   await click('Sign in')
   await alert('Wrong username, password or code')
   await secret('Password').fill(first.password)
@@ -135,17 +142,17 @@ async function accounts(page: Page, width: number) {
 
 /** Changes everything in the settings, then deletes the account. */
 async function settings(page: Page, width: number, account: { username: string, password: string, setupKey: string }) {
-  const { click, field, secret, screen, alert } = tools(page, width)
+  const { click, enterCode, field, secret, screen, alert } = tools(page, width)
   const open = async () => {
     await page.goto(`${url}/settings`)
     await page.getByRole('heading', { name: 'Devices' }).waitFor()
     await page.getByText('This device').waitFor()
   }
-  const choose = (name: string) => page.getByRole('link', { name }).click()
+  const follow = (name: string) => page.getByRole('link', { name }).click()
   const code = async () => {
     // Each code works once.
     await nextStep()
-    await field('Authenticator code').fill(totp(account.setupKey))
+    await enterCode(totp(account.setupKey))
   }
 
   // A second browser, to be signed out from here.
@@ -155,7 +162,7 @@ async function settings(page: Page, width: number, account: { username: string, 
   await other.goto(url)
   await there.field('Username').fill(account.username)
   await there.secret('Password').fill(account.password)
-  await there.field('Authenticator code').fill(totp(account.setupKey))
+  await there.enterCode(totp(account.setupKey))
   await there.click('Sign in')
   await there.home()
 
@@ -169,11 +176,11 @@ async function settings(page: Page, width: number, account: { username: string, 
   await there.screen('Sign in')
   await other.context().close()
 
-  await choose('Change password')
+  await follow('Change password')
   await secret('Password').fill('not my password')
   const password = 'anchovy river velvet lilac telescope'
   await secret('New password').fill(password)
-  await field('Authenticator code').fill('000000')
+  await enterCode('000000')
   await click('Change password')
   await alert('Wrong password')
   await screen('Change password')
@@ -182,7 +189,7 @@ async function settings(page: Page, width: number, account: { username: string, 
   await click('Change password')
   await page.getByText('This device').waitFor()
 
-  await choose('Replace recovery kit')
+  await follow('Replace recovery kit')
   await field('Secret question').fill('Other words?')
   await secret('Secret answer').fill('copper lantern meadow violin harbor')
   await click('Continue')
@@ -192,10 +199,10 @@ async function settings(page: Page, width: number, account: { username: string, 
   // Needs the key that was locked again by the new password.
   await secret('Password').fill(password)
   await code()
-  await click('Replace kit')
+  await click('Replace recovery kit')
   await page.getByText('This device').waitFor()
 
-  await choose('Delete account')
+  await follow('Delete account')
   await screen('Delete account')
   await secret('Password').fill(password)
   await code()
@@ -203,7 +210,7 @@ async function settings(page: Page, width: number, account: { username: string, 
   await screen('Sign in')
   await field('Username').fill(account.username)
   await secret('Password').fill(password)
-  await field('Authenticator code').fill('000000')
+  await enterCode('000000')
   await click('Sign in')
   await alert('Wrong username, password or code')
 }
@@ -252,10 +259,11 @@ try {
     await checkWidth(page)
     await click('Appearance')
     await click('Black')
+    await page.keyboard.press('Escape')
     await click('Draw')
     await click('More')
     await page.getByText('Connected', { exact: true }).waitFor()
-    await click('Close file')
+    await page.getByRole('menuitem', { name: 'Close file' }).click()
     await create.waitFor()
     await page.close()
     console.log(`Passed at ${width} × ${height}`)

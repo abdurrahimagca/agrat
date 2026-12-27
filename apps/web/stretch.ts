@@ -2,13 +2,14 @@ import { argon2idAsync } from "@noble/hashes/argon2.js";
 import { hkdf } from "@noble/hashes/hkdf.js";
 import { sha256 } from "@noble/hashes/sha2.js";
 import { bytesToHex, utf8ToBytes } from "@noble/hashes/utils.js";
+import { strings } from "./strings";
 
 export const usernamePattern = /^[a-z0-9_]{3,32}$/;
 
 // The same form the server stores. Keys depend on it.
 export function canonicalUsername(username: string) {
   const name = username.trim().toLowerCase();
-  if (!usernamePattern.test(name)) throw new Error("Invalid username");
+  if (!usernamePattern.test(name)) throw new Error(strings.errors.username);
   return name;
 }
 

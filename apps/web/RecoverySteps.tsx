@@ -1,7 +1,9 @@
-import { Printer } from 'lucide-react'
-import { Field, Form, Secret } from './form'
-import { checkGuessable } from './passphrase'
+import { IconButton } from './components/Button'
+import { SecretField, TextField } from './components/Field'
+import { Details, FormScreen } from './components/FormScreen'
+import { checkGuessable, suggestPassphrase } from './passphrase'
 import { createRecoveryKit, groupKey, kitFileName, type RecoveryKit } from './recovery'
+import { strings } from './strings'
 
 function download(kit: RecoveryKit) {
   const link = document.createElement('a')
@@ -29,35 +31,35 @@ type Props = {
 export function RecoverySteps({ username, draft, setDraft, back, prepare, next }: Props) {
   const { question, answer, kit, saved } = draft
 
-  if (!kit) return <Form key="answer" title="Recovery" action="Continue" back={back}
+  if (!kit) return <FormScreen key="answer" title={strings.recovery} action={strings.continue} back={back}
     submit={async () => {
       const kit = createRecoveryKit(username, question)
-      await checkGuessable(answer, [username, 'agrat', ...question.split(/\s+/)])
+      await checkGuessable(answer, [username, strings.name, ...question.split(/\s+/)])
       await prepare?.(kit, answer)
       setDraft({ question, answer, kit })
     }}>
-    <Field autoFocus label="Secret question" maxLength={256} autoComplete="off" value={question}
-      onChange={e => setDraft({ question: e.target.value, answer })} />
-    <Secret label="Secret answer" autoComplete="off" minLength={20} value={answer}
-      onChange={e => setDraft({ question, answer: e.target.value })}
-      suggest={answer => setDraft({ question, answer })} />
-  </Form>
+    <TextField autoFocus name="question" label={strings.secretQuestion} maxLength={256} autoComplete="off"
+      value={question} onValueChange={question => setDraft({ question, answer })} />
+    <SecretField name="answer" label={strings.secretAnswer} autoComplete="off" minLength={20} value={answer}
+      onValueChange={answer => setDraft({ question, answer })}
+      suggest={async () => setDraft({ question, answer: await suggestPassphrase() })} />
+  </FormScreen>
 
-  return <Form key="kit" title="Recovery kit" action={saved ? 'Continue' : 'Save kit'}
+  return <FormScreen key="kit" title={strings.recoveryKit} action={saved ? strings.continue : strings.saveKit}
     back={() => setDraft({ question, answer })}
-    tools={<button type="button" aria-label="Print kit" title="Print kit" onClick={() => {
+    tools={<IconButton icon="print" label={strings.printKit} onClick={() => {
       window.print()
       setDraft({ ...draft, saved: true })
-    }}><Printer /></button>}
+    }} />}
     submit={async () => {
       if (saved) return next()
       download(kit)
       setDraft({ ...draft, saved: true })
     }}>
-    <dl>
-      <dt>Username</dt><dd>{kit.username}</dd>
-      <dt>Recovery key</dt><dd className="key">{groupKey(kit.key)}</dd>
-      <dt>Secret question</dt><dd>{kit.question}</dd>
-    </dl>
-  </Form>
+    <Details items={[
+      [strings.username, kit.username],
+      [strings.recoveryKey, groupKey(kit.key)],
+      [strings.secretQuestion, kit.question],
+    ]} />
+  </FormScreen>
 }

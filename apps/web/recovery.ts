@@ -6,6 +6,7 @@ import {
   stretch,
   usernamePattern,
 } from "./stretch";
+import { strings } from "./strings";
 
 // Print or save this locally. The prompt is a reminder, never a secret.
 export interface RecoveryKit {
@@ -22,7 +23,7 @@ export function createRecoveryKit(
   const name = canonicalUsername(username);
   const prompt = question.trim();
   if (!prompt || prompt.length > 256)
-    throw new Error("Invalid recovery question");
+    throw new Error(strings.errors.question);
   return {
     version: 1,
     username: name,
@@ -39,12 +40,10 @@ export async function deriveRecovery(kit: RecoveryKit, answer: string) {
     !usernamePattern.test(kit.username) ||
     !/^[0-9a-f]{64}$/.test(kit.key)
   )
-    throw new Error("Invalid recovery kit");
+    throw new Error(strings.errors.kit);
   const phrase = answer.normalize("NFC").trim();
   if (Array.from(phrase).length < 20)
-    throw new Error(
-      "Use several unrelated words totaling at least 20 characters",
-    );
+    throw new Error(strings.errors.answer);
 
   const key = hexToBytes(kit.key);
   const context = "agrat recovery v1/" + kit.username;
@@ -75,7 +74,7 @@ export const groupKey = (key: string) => key.match(/.{1,4}/g)!.join(" ");
 // reminds the person, so it isn't needed here.
 export function typedKit(username: string, key: string): RecoveryKit {
   const digits = key.replace(/[\s-]/g, "").toLowerCase();
-  if (!/^[0-9a-f]{64}$/.test(digits)) throw new Error("Check the recovery key");
+  if (!/^[0-9a-f]{64}$/.test(digits)) throw new Error(strings.errors.recoveryKey);
   return {
     version: 1,
     username: canonicalUsername(username),
@@ -90,6 +89,6 @@ export function readKitFile(text: string): RecoveryKit {
     if (version !== 1 || typeof question !== "string") throw new Error();
     return { ...typedKit(username, key), question };
   } catch {
-    throw new Error("Not a recovery kit");
+    throw new Error(strings.errors.kit);
   }
 }

@@ -1,3 +1,5 @@
+import { strings } from "./strings";
+
 // Big word lists, so load them only when someone makes a password.
 const load = async () => {
   const [{ ZxcvbnFactory }, { adjacencyGraphs, dictionary }] =
@@ -23,7 +25,7 @@ const lists = () =>
 export async function checkGuessable(secret: string, related: string[]) {
   const { checker } = await lists();
   if (checker.check(secret, related).score < 4)
-    throw new Error("Too easy to guess");
+    throw new Error(strings.errors.guessable);
 }
 
 // Six words out of 7776 are 77 bits.

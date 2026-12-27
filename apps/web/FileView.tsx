@@ -1,11 +1,18 @@
 import { useState } from 'react'
-import { CaseSensitive, Ellipsis, Link2, Pencil } from 'lucide-react'
+import { Toggle } from '@base-ui/react/toggle'
+import { ToggleGroup } from '@base-ui/react/toggle-group'
 import { useHealth } from '@agrat/api-client'
+import { Button, IconButton } from './components/Button'
+import { Icon } from './components/icons'
+import { Menu, MenuItem, Popover } from './components/Popups'
+import { strings } from './strings'
 import type { Entry } from './library'
+
+const papers = ['Auto', 'White', 'Sepia', 'Black']
 
 function Connection() {
   const { isPending, isSuccess } = useHealth({ query: { retry: false } })
-  return <output>{isPending ? 'Connecting…' : isSuccess ? 'Connected' : 'Offline'}</output>
+  return <>{isPending ? strings.connecting : isSuccess ? strings.connected : strings.offline}</>
 }
 
 type Props = {
@@ -21,18 +28,16 @@ export function FileView({ file, openBook, close }: Props) {
 
   return <>
     <div className="tools">
-      <button aria-label="Draw" aria-pressed={drawing} onClick={() => setDrawing(!drawing)}><Pencil /></button>
-      {book && <button aria-label="Appearance" popoverTarget="appearance"><CaseSensitive /></button>}
-      <button aria-label="More" popoverTarget="more"><Ellipsis /></button>
-    </div>
-    <div popover="auto" id="appearance">
-      {['Auto', 'White', 'Sepia', 'Black'].map(color =>
-        <button key={color} data-paper={color} aria-pressed={color === paper}
-          onClick={() => setPaper(color)}>{color}</button>)}
-    </div>
-    <div popover="auto" id="more">
-      <Connection />
-      <button onClick={close}>Close file</button>
+      <IconButton icon="draw" label={strings.draw} aria-pressed={drawing} onClick={() => setDrawing(!drawing)} />
+      {book && <Popover label={strings.appearance}
+        trigger={<IconButton icon="appearance" label={strings.appearance} />}>
+        <ToggleGroup className="papers" value={[paper]} onValueChange={([chosen]) => chosen && setPaper(chosen)}>
+          {papers.map(color => <Toggle key={color} value={color} data-paper={color}>{color}</Toggle>)}
+        </ToggleGroup>
+      </Popover>}
+      <Menu title={<Connection />} trigger={<IconButton icon="more" label={strings.more} />}>
+        <MenuItem onClick={close}>{strings.closeFile}</MenuItem>
+      </Menu>
     </div>
     <section className={drawing ? 'canvas' : ''} data-paper={book && !drawing ? paper : undefined}>
       {book ? <article className="book" data-paper={paper} lang="tr">
@@ -53,7 +58,7 @@ export function FileView({ file, openBook, close }: Props) {
             <p>Şiir dört dizelik birimlerle ilerliyor. Her birimin sonu aynı dizeye dönüyor ve okur bir sonraki dönüşü beklemeye başlıyor.</p>
             <blockquote>
               Ne varlığa sevinirim<br />Ne yokluğa yerinirim
-              <button onClick={openBook}><Link2 size={16} />Yunus Emre Divanı, page 21</button>
+              <Button onClick={openBook}><Icon small name="link" />Yunus Emre Divanı, page 21</Button>
             </blockquote>
             <p>Bu iki dize karşıtlık kuruyor ama ikisini de reddediyor. Geriye nakarattaki tek istek kalıyor.</p>
           </>}

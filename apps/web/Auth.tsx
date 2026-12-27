@@ -1,14 +1,16 @@
-import { useRef, useState } from 'react'
+import { useRef, useState, type ComponentProps } from 'react'
 import { Link, useNavigate } from '@tanstack/react-router'
-import { FileUp } from 'lucide-react'
-import { login, startRecovery, startSignup, type Enrollment } from '@agrat/api-client'
+import { useLogin, useStartRecovery, useStartSignup, type Enrollment } from '@agrat/api-client'
 import { createAccountKey, unlockWithKit } from './account'
+import { IconButton } from './components/Button'
+import { CodeField, SecretField, TextField } from './components/Field'
+import { Alert, Details, FormScreen } from './components/FormScreen'
 import { Enroll } from './Enroll'
-import { Code, code, Field, Form, Secret, text, Username } from './form'
 import { derivePassword } from './password'
 import { deriveRecovery, groupKey, readKitFile, typedKit } from './recovery'
 import { useSession } from './session'
 import { canonicalUsername } from './stretch'
+import { strings } from './strings'
 
 type Started = { enrollment: Enrollment, accountKey: CryptoKey }
 
@@ -17,57 +19,62 @@ function useBack() {
   return () => void navigate({ to: '/sign-in' })
 }
 
+function UsernameField(props: Partial<ComponentProps<typeof TextField>>) {
+  return <TextField name="username" label={strings.username} autoComplete="username" autoCapitalize="none"
+    spellCheck={false} pattern="\s*[A-Za-z0-9_]{3,32}\s*" hint={strings.errors.username} {...props} />
+}
+
 export function SignIn() {
   const { signedIn } = useSession()
-  return <Form title="Sign in" action="Sign in" messages={{ 401: 'Wrong username, password or code' }}
-    submit={async data => {
-      const username = canonicalUsername(text(data, 'username'))
+  const login = useLogin()
+  return <FormScreen title={strings.signIn} action={strings.signIn} messages={{ 401: strings.errors.signIn }}
+    submit={async values => {
+      const username = canonicalUsername(values.username)
       // Opening files will need the wrapping key too. Until then, let it go.
-      const { passwordKey } = await derivePassword(username, text(data, 'password'))
-      const { data: signed } = await login({
-        username,
-        password_key: passwordKey,
-        totp_code: code(data),
-        client: 'web',
+      const { passwordKey } = await derivePassword(username, values.password)
+      const { data: signed } = await login.mutateAsync({
+        data: { username, password_key: passwordKey, totp_code: values.code, client: 'web' },
       })
       await signedIn(signed)
     }}
     footer={<>
-      <Link to="/sign-up">Create account</Link>
-      <Link to="/recover">Recover account</Link>
+      <Link to="/sign-up">{strings.createAccount}</Link>
+      <Link to="/recover">{strings.recoverAccount}</Link>
     </>}>
-    <Username autoFocus />
-    <Secret label="Password" name="password" autoComplete="current-password" />
-    <Code />
-  </Form>
+    <UsernameField autoFocus />
+    <SecretField name="password" label={strings.password} autoComplete="current-password" />
+    <CodeField />
+  </FormScreen>
 }
 
 export function SignUp() {
   const { signedIn } = useSession()
   const back = useBack()
+  const signup = useStartSignup()
   const [started, setStarted] = useState<Started>()
   const [invite, setInvite] = useState('')
   const [username, setUsername] = useState('')
 
-  if (started) return <Enroll {...started} action="Create account" back={() => setStarted(undefined)} done={signedIn} />
-  return <Form title="Create account" action="Continue" back={back}
-    messages={{ 401: 'Invite is wrong, used or expired', 409: 'Username taken' }}
+  if (started) return <Enroll {...started} action={strings.createAccount} back={() => setStarted(undefined)}
+    done={signedIn} />
+  return <FormScreen title={strings.createAccount} action={strings.continue} back={back}
+    messages={{ 401: strings.errors.invite, 409: strings.errors.usernameTaken }}
     submit={async () => {
-      const { data: enrollment } = await startSignup({
-        invite: invite.trim(),
-        username: canonicalUsername(username),
+      const { data: enrollment } = await signup.mutateAsync({
+        data: { invite: invite.trim(), username: canonicalUsername(username) },
       })
       setStarted({ enrollment, accountKey: await createAccountKey() })
     }}>
-    <Field autoFocus label="Invite" autoComplete="off" autoCapitalize="none" spellCheck={false} value={invite}
-      onChange={e => setInvite(e.target.value)} />
-    <Username value={username} onChange={e => setUsername(e.target.value)} />
-  </Form>
+    <TextField autoFocus name="invite" label={strings.invite} autoComplete="off" autoCapitalize="none"
+      spellCheck={false} value={invite} onValueChange={setInvite} />
+    <UsernameField value={username} onValueChange={setUsername} />
+  </FormScreen>
 }
 
 export function Recover() {
   const { signedIn } = useSession()
   const back = useBack()
+  const recovery = useStartRecovery()
   const [started, setStarted] = useState<Started>()
   const [username, setUsername] = useState('')
   const [key, setKey] = useState('')
@@ -88,28 +95,31 @@ export function Recover() {
     }
   }
 
-  if (started) return <Enroll {...started} action="Recover account" back={() => setStarted(undefined)} done={signedIn} />
-  return <Form title="Recover account" action="Continue" back={back}
-    messages={{ 401: 'Wrong username, recovery key or answer' }}
-    tools={<button type="button" aria-label="Open kit file" title="Open kit file"
-      onClick={() => file.current?.click()}><FileUp /></button>}
-    submit={async data => {
+  if (started) return <Enroll {...started} action={strings.recoverAccount} back={() => setStarted(undefined)}
+    done={signedIn} />
+  return <FormScreen title={strings.recoverAccount} action={strings.continue} back={back}
+    messages={{ 401: strings.errors.recovery }}
+    tools={<IconButton icon="openFile" label={strings.openKitFile} onClick={() => file.current?.click()} />}
+    submit={async ({ answer }) => {
       const kit = typedKit(username, key)
-      const { recovery, wrappingKey } = await deriveRecovery(kit, text(data, 'answer'))
-      const { data: enrollment } = await startRecovery({ username: kit.username, recovery })
-      if (!enrollment.locked_account_key) throw new Error('Something went wrong')
-      setStarted({ enrollment, accountKey: await unlockWithKit(kit, wrappingKey, enrollment.locked_account_key) })
+      const derived = await deriveRecovery(kit, answer)
+      const { data: enrollment } = await recovery.mutateAsync({
+        data: { username: kit.username, recovery: derived.recovery },
+      })
+      if (!enrollment.locked_account_key) throw new Error(strings.errors.unknown)
+      const accountKey = await unlockWithKit(kit, derived.wrappingKey, enrollment.locked_account_key)
+      setStarted({ enrollment, accountKey })
     }}>
-    <input ref={file} hidden type="file" aria-label="Kit file" accept=".json,application/json" onChange={e => {
-      open(e.target.files?.[0])
+    <input ref={file} hidden type="file" aria-label={strings.kitFile} accept=".json,application/json" onChange={e => {
+      void open(e.target.files?.[0])
       // So the same file can be chosen again.
       e.target.value = ''
     }} />
-    {fileError && <p role="alert">{fileError}</p>}
-    <Username autoFocus value={username} onChange={e => setUsername(e.target.value)} />
-    <Field label="Recovery key" autoComplete="off" autoCapitalize="none" spellCheck={false} value={key}
-      onChange={e => setKey(e.target.value)} />
-    {question && <dl><dt>Secret question</dt><dd>{question}</dd></dl>}
-    <Secret label="Secret answer" name="answer" autoComplete="off" />
-  </Form>
+    {fileError && <Alert>{fileError}</Alert>}
+    <UsernameField autoFocus value={username} onValueChange={setUsername} />
+    <TextField name="key" label={strings.recoveryKey} autoComplete="off" autoCapitalize="none" spellCheck={false}
+      value={key} onValueChange={setKey} />
+    {question && <Details items={[[strings.secretQuestion, question]]} />}
+    <SecretField name="answer" label={strings.secretAnswer} autoComplete="off" />
+  </FormScreen>
 }

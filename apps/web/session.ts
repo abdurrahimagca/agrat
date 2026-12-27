@@ -2,9 +2,10 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   currentSession,
   getCurrentSessionQueryKey,
-  logout,
   type SignedIn,
+  useLogout,
 } from "@agrat/api-client";
+import { strings } from "./strings";
 
 // The account key, still locked, so opening it needs the password.
 const storageKey = "agrat-locked-key";
@@ -15,7 +16,7 @@ export const keepLockedKey = (key: string) =>
 /** For actions that lock the account key again. */
 export function lockedKey() {
   const key = localStorage.getItem(storageKey);
-  if (!key) throw new Error("Sign out and in again first");
+  if (!key) throw new Error(strings.errors.signInAgain);
   return key;
 }
 
@@ -27,7 +28,7 @@ const unlessSignedOut = (error: Error & { status?: number }) => {
 /** Who is signed in, or null. */
 export function useSession() {
   const client = useQueryClient();
-  // Being signed out is an answer, not an error. React Query drops errors when it
+  // The one query with its own function. Being signed out is an answer, not an error. React Query drops errors when it
   // checks again, which would close a half-finished signup on switching windows.
   const session = useQuery({
     queryKey: getCurrentSessionQueryKey(),
@@ -46,7 +47,7 @@ export function useSession() {
       const [current] = getCurrentSessionQueryKey();
       client.removeQueries({ predicate: (q) => q.queryKey[0] !== current });
       const { data } = await session.refetch({ throwOnError: true });
-      if (!data) throw new Error("This browser blocked the sign-in cookie");
+      if (!data) throw new Error(strings.errors.cookieBlocked);
     },
     /** After the session ended here. */
     async signedOut() {
@@ -56,5 +57,14 @@ export function useSession() {
   };
 }
 
-// It may have ended already, for example from another device.
-export const signOut = () => logout().catch(unlessSignedOut);
+export function useSignOut() {
+  const { signedOut } = useSession();
+  return useLogout({
+    mutation: {
+      onSettled: async (_, error) => {
+        // It may have ended already, for example from another device.
+        if (!error || error.status === 401) await signedOut();
+      },
+    },
+  });
+}

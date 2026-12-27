@@ -1,12 +1,13 @@
 import { sha256 } from "@noble/hashes/sha2.js";
 import { utf8ToBytes } from "@noble/hashes/utils.js";
 import { canonicalUsername, stretch } from "./stretch";
+import { strings } from "./strings";
 
 // For signup and recovery. The server never sees the password, so only the client
 // can check it.
 export function checkNewPassword(password: string) {
   if (Array.from(password.normalize("NFC")).length < 12)
-    throw new Error("Use at least 12 characters");
+    throw new Error(strings.errors.tooShort(12));
 }
 
 // Only send passwordKey to the API. The salt comes from the username, so a new

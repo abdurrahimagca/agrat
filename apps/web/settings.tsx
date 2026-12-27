@@ -1,16 +1,19 @@
 import { useState } from 'react'
 import { Link, useNavigate } from '@tanstack/react-router'
 import { useQueryClient } from '@tanstack/react-query'
-import { ChevronRight, LogOut } from 'lucide-react'
 import {
-  changePassword, deleteAccount, getListSessionsQueryKey, rotateRecovery, useEndSession, useListSessions,
+  getListSessionsQueryKey, useChangePassword, useDeleteAccount, useEndSession, useListSessions, useRotateRecovery,
 } from '@agrat/api-client'
 import { lockWithNewPassword, replaceKit } from './account'
-import { Code, code, Form, Secret, text } from './form'
-import { checkGuessable } from './passphrase'
+import { IconButton } from './components/Button'
+import { CodeField, SecretField } from './components/Field'
+import { Alert, FormScreen } from './components/FormScreen'
+import { Icon } from './components/icons'
+import { checkGuessable, suggestPassphrase } from './passphrase'
 import { derivePassword } from './password'
 import { emptyDraft, RecoverySteps } from './RecoverySteps'
 import { keepLockedKey, lockedKey, useSession } from './session'
+import { strings } from './strings'
 
 const day = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' })
 
@@ -22,17 +25,17 @@ function Devices() {
   const end = useEndSession({ mutation: { onSettled: refresh } })
 
   return <>
-    <h2>Devices</h2>
-    {devices.isError && <p role="alert">Couldn't load devices</p>}
-    {end.isError && end.error.status !== 404 && <p role="alert">Couldn't sign it out</p>}
+    <h2>{strings.devices}</h2>
+    {devices.isError && <Alert>{strings.errors.devices}</Alert>}
+    {end.isError && end.error.status !== 404 && <Alert>{strings.errors.signOutDevice}</Alert>}
     <ul>
       {devices.data?.data.map(({ id, current, last_used_at }) => <li key={id}>
         <div>
-          {current ? 'This device' : 'Other device'}
-          <small>Last used {day.format(last_used_at * 1000)}</small>
+          {current ? strings.thisDevice : strings.otherDevice}
+          <div className="meta">{strings.lastUsed(day.format(last_used_at * 1000))}</div>
         </div>
-        {!current && <button aria-label="Sign out device" title="Sign out device" disabled={end.isPending}
-          onClick={() => end.mutate({ id })}><LogOut /></button>}
+        {!current && <IconButton icon="signOut" label={strings.signOutDevice} disabled={end.isPending}
+          onClick={() => end.mutate({ id })} />}
       </li>)}
     </ul>
   </>
@@ -42,11 +45,11 @@ export function Settings() {
   return <section className="settings">
     <div>
       <Devices />
-      <h2>Account</h2>
+      <h2>{strings.account}</h2>
       <ul>
-        <li><Link to="/settings/password">Change password<ChevronRight /></Link></li>
-        <li><Link to="/settings/recovery-kit">Replace recovery kit<ChevronRight /></Link></li>
-        <li><Link to="/settings/delete">Delete account<ChevronRight /></Link></li>
+        <li><Link to="/settings/password">{strings.changePassword}<Icon name="forward" /></Link></li>
+        <li><Link to="/settings/recovery-kit">{strings.replaceKit}<Icon name="forward" /></Link></li>
+        <li><Link to="/settings/delete">{strings.deleteAccount}<Icon name="forward" /></Link></li>
       </ul>
     </div>
   </section>
@@ -63,35 +66,37 @@ function useSettings() {
 }
 
 // A wrong password usually fails on the device already.
-const messages = { 401: 'Wrong password or code' }
+const messages = { 401: strings.errors.passwordOrCode }
 
-function CurrentPassword({ username, autoFocus }: { username: string, autoFocus?: boolean }) {
+function CurrentPassword({ username }: { username: string }) {
   return <>
     <input hidden readOnly autoComplete="username" value={username} />
-    <Secret autoFocus={autoFocus} label="Password" name="password" autoComplete="current-password" />
+    <SecretField autoFocus name="password" label={strings.password} autoComplete="current-password" />
   </>
 }
 
 export function ChangePassword() {
   const { username, back } = useSettings()
+  const change = useChangePassword()
   const [next, setNext] = useState('')
-  return <Form title="Change password" action="Change password" back={back} messages={messages}
-    submit={async data => {
-      await checkGuessable(next, [username, 'agrat'])
-      const keys = await lockWithNewPassword(username, text(data, 'password'), next, lockedKey())
-      await changePassword({ ...keys, totp_code: code(data) })
+  return <FormScreen title={strings.changePassword} action={strings.changePassword} back={back} messages={messages}
+    submit={async ({ password, code }) => {
+      await checkGuessable(next, [username, strings.name])
+      const keys = await lockWithNewPassword(username, password, next, lockedKey())
+      await change.mutateAsync({ data: { ...keys, totp_code: code } })
       keepLockedKey(keys.locked_account_key)
       back()
     }}>
-    <CurrentPassword autoFocus username={username} />
-    <Secret label="New password" autoComplete="new-password" minLength={12} value={next}
-      onChange={e => setNext(e.target.value)} suggest={setNext} />
-    <Code />
-  </Form>
+    <CurrentPassword username={username} />
+    <SecretField name="next" label={strings.newPassword} autoComplete="new-password" minLength={12} value={next}
+      onValueChange={setNext} suggest={async () => setNext(await suggestPassphrase())} />
+    <CodeField />
+  </FormScreen>
 }
 
 export function ReplaceKit() {
   const { username, back } = useSettings()
+  const rotate = useRotateRecovery()
   const [draft, setDraft] = useState(emptyDraft)
   const [confirming, setConfirming] = useState(false)
   const { kit, answer } = draft
@@ -99,27 +104,28 @@ export function ReplaceKit() {
   // Save the new kit first. Until the last step, the old one keeps working.
   if (!kit || !confirming) return <RecoverySteps username={username} draft={draft} setDraft={setDraft} back={back}
     next={() => setConfirming(true)} />
-  return <Form title="Replace recovery kit" action="Replace kit" back={() => setConfirming(false)} messages={messages}
-    submit={async data => {
-      const password = text(data, 'password')
+  return <FormScreen title={strings.replaceKit} action={strings.replaceKit} back={() => setConfirming(false)}
+    messages={messages}
+    submit={async ({ password, code }) => {
       const keys = await replaceKit(password, lockedKey(), kit, answer)
-      await rotateRecovery({ ...keys, totp_code: code(data) })
+      await rotate.mutateAsync({ data: { ...keys, totp_code: code } })
       back()
     }}>
-    <CurrentPassword autoFocus username={username} />
-    <Code />
-  </Form>
+    <CurrentPassword username={username} />
+    <CodeField />
+  </FormScreen>
 }
 
 export function DeleteAccount() {
   const { username, back, signedOut } = useSettings()
-  return <Form title="Delete account" action="Delete account" back={back} messages={messages}
-    submit={async data => {
-      const { passwordKey } = await derivePassword(username, text(data, 'password'))
-      await deleteAccount({ password_key: passwordKey, totp_code: code(data) })
+  const remove = useDeleteAccount()
+  return <FormScreen title={strings.deleteAccount} action={strings.deleteAccount} back={back} messages={messages}
+    submit={async ({ password, code }) => {
+      const { passwordKey } = await derivePassword(username, password)
+      await remove.mutateAsync({ data: { password_key: passwordKey, totp_code: code } })
       await signedOut()
     }}>
-    <CurrentPassword autoFocus username={username} />
-    <Code />
-  </Form>
+    <CurrentPassword username={username} />
+    <CodeField />
+  </FormScreen>
 }

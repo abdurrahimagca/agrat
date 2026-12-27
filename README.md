@@ -26,6 +26,9 @@ Draw previews the canvas layout. Editing, drawing strokes and uploads are still 
 
 Pages are listed in `apps/web/router.tsx`, using TanStack Router. Signup and recovery keep
 their steps inside one page, because what they hold is secret and must stay out of the URL.
+Shared components are in `apps/web/components`, built on [Base UI](https://base-ui.com) and
+styled with the design tokens. `components/icons.tsx` is the only file that imports
+[Hugeicons](https://hugeicons.com), and `strings.ts` has every text of the interface.
 TanStack Query holds what the server says, including who is signed in. The
 locked account key stays in the browser's `localStorage`, see `apps/web/session.ts`.
 Axum serves `index.html` for every path that isn't a file or part of the API.

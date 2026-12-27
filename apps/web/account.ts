@@ -3,6 +3,7 @@ import { bytesToHex, hexToBytes, utf8ToBytes } from "@noble/hashes/utils.js";
 import { checkNewPassword, derivePassword } from "./password";
 import { deriveRecovery, type RecoveryKit } from "./recovery";
 import { canonicalUsername } from "./stretch";
+import { strings } from "./strings";
 
 // The account key will lock the keys of files. It's random and never changes, so a
 // new password or kit only has to lock it again, not every file. The server stores
@@ -126,7 +127,7 @@ async function unlockAgain(
   try {
     return await unlock(locked, wrappingKey, username, "password", true);
   } catch {
-    throw new Error("Wrong password");
+    throw new Error(strings.errors.password);
   }
 }
 

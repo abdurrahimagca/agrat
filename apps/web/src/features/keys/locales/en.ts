@@ -7,4 +7,5 @@ export default {
   recoveryKey: "Check the recovery key",
   kit: "Not a recovery kit",
   wrongPassword: "Wrong password",
+  codeExpired: "This took so long that the code expired. Enter a new one",
 } as const;

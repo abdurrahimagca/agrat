@@ -329,6 +329,10 @@ usernames exist. Login counts start over a day after the last wrong try.
 Use `apps/web/src/features/keys/password.ts` to derive the password credential. Every client must use the
 same Argon2id settings and salt, because the server can't tell if one skips them.
 Changing them changes everyone's credentials.
+Argon2id runs in JavaScript. Browsers that turn off the JIT, like Cromite unless a site is allowed,
+take about 60 times longer and have no WebAssembly, which files need. The forms say so.
+`apps/web/src/features/keys/beforeCode.ts` keeps the derived credential and asks for another
+code if the first may have expired meanwhile.
 `apps/web/src/features/keys/passphrase.ts` refuses passwords and answers that are easy to guess and suggests
 passphrases. It works on the device and loads its word lists only when needed.
 

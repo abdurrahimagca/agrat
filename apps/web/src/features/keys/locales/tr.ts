@@ -11,4 +11,5 @@ export default {
   recoveryKey: "Kurtarma anahtarını kontrol edin",
   kit: "Bu bir kurtarma kiti değil",
   wrongPassword: "Parola yanlış",
+  codeExpired: "İşlem uzun sürdüğü için kodun süresi doldu. Yeni bir kod girin",
 } satisfies Translation<typeof en>;

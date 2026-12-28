@@ -500,7 +500,7 @@ async function accounts(page: Page, width: number) {
   await page.evaluate(() => {
     const now = Date.now
     let late = 0
-    Date.now = () => now() + (late += 1000)
+    Date.now = () => now() + (late += 30_000)
     Object.assign(window, { restoreClock: () => { Date.now = now } })
   })
   await click('Sign in')
@@ -509,6 +509,27 @@ async function accounts(page: Page, width: number) {
   await page.evaluate(() => (window as unknown as { restoreClock(): void }).restoreClock())
   await click('Sign in')
   await home()
+  await signOut()
+
+  // The page keeps drawing while it derives the keys, so a second tap can't send them again.
+  await nextStep()
+  await field('Username').fill(username)
+  await secret('Password').fill(first.password)
+  await enterCode(totp(first.setupKey))
+  const order = await page.evaluateHandle(() => {
+    const order: string[] = []
+    const button = document.querySelector('button[type=submit]')!
+    new MutationObserver(() => order.push('disabled')).observe(button, { attributeFilter: ['disabled'] })
+    const original = window.fetch
+    window.fetch = (...args) => {
+      order.push(String(args[0]))
+      return original(...args)
+    }
+    return order
+  })
+  await click('Sign in')
+  await home()
+  assert.deepEqual((await order.jsonValue()).slice(0, 2), ['disabled', '/auth/login'])
   await page.reload()
   await unlock(page, first.password)
   await home()

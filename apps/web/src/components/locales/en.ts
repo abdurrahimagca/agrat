@@ -16,6 +16,7 @@ export default {
   tooShort: "Use at least {{length}} characters",
   codeIncomplete: "Enter all 6 digits",
 
+  noWebAssembly: "This browser blocks WebAssembly here, so this will be slow and files won't open. Allow JavaScript JIT in this site's settings, then reload.",
   somethingWrong: "Something went wrong",
   serverUnreachable: "Can't reach the server",
   tooManyTries: "Too many tries, try again later",

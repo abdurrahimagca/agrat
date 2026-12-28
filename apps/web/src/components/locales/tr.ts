@@ -19,6 +19,7 @@ export default {
   tooShort: "En az {{length}} karakter kullanın",
   codeIncomplete: "6 rakamın hepsini girin",
 
+  noWebAssembly: "Bu tarayıcı burada WebAssembly'yi engelliyor. İşlemler yavaş olur ve dosyalar açılmaz. Bu sitenin ayarlarından JavaScript JIT'e izin verip sayfayı yenileyin.",
   somethingWrong: "Bir sorun oluştu",
   serverUnreachable: "Sunucuya ulaşılamıyor",
   tooManyTries: "Çok fazla deneme yapıldı, daha sonra tekrar deneyin",

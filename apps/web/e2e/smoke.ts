@@ -494,6 +494,19 @@ async function accounts(page: Page, width: number) {
   await click('Sign in')
   await alert('Wrong username, password or code')
   await secret('Password').fill(first.password)
+  // A slow browser takes longer than the code lasts, so it isn't sent.
+  const sent: string[] = []
+  page.on('request', request => sent.push(new URL(request.url()).pathname))
+  await page.evaluate(() => {
+    const now = Date.now
+    let late = 0
+    Date.now = () => now() + (late += 1000)
+    Object.assign(window, { restoreClock: () => { Date.now = now } })
+  })
+  await click('Sign in')
+  await alert('This took so long that the code expired. Enter a new one')
+  assert(!sent.includes('/auth/login'))
+  await page.evaluate(() => (window as unknown as { restoreClock(): void }).restoreClock())
   await click('Sign in')
   await home()
   await page.reload()
@@ -516,12 +529,15 @@ async function accounts(page: Page, width: number) {
 /** Turkish from the browser's settings, then English by choice. */
 async function languages() {
   const context = await browser.newContext({ locale: 'tr-TR', viewport: { width: 320, height: 640 } })
+  // Like a browser without a JavaScript JIT.
+  await context.addInitScript(() => { Reflect.deleteProperty(window, 'WebAssembly') })
   const page = await context.newPage()
   const { click, field, screen, alert } = tools(page, 320)
   const language = () => page.evaluate(() => document.documentElement.lang)
   await page.goto(`${url}/recover`)
   await screen('Hesabı kurtar')
   assert.equal(await language(), 'tr')
+  await page.getByRole('alert').getByText(/^Bu tarayıcı burada WebAssembly/).waitFor()
   await click('Gizli yanıt alanını göster')
   // An error from the app's own checks, not the browser's or the API's.
   await field('Kullanıcı adı').fill('owl')

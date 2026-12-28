@@ -48,6 +48,18 @@ async fn unknown_api_paths_and_assets_are_not_pages() {
     }
 }
 
+/// Their names never change, so a cached copy would keep browsers on an old build.
+#[tokio::test]
+async fn pages_and_the_service_worker_are_checked_for_updates() {
+    let pool = PgPool::connect_lazy("postgres://localhost/agrat").unwrap();
+    for path in ["/", "/sign-in", "/index.html", "/sw.js"] {
+        assert_eq!(
+            get(&pool, path).await.headers()["cache-control"],
+            "no-cache"
+        );
+    }
+}
+
 /// Books are pages of the app's own origin, so this is all that keeps their scripts from running.
 #[tokio::test]
 async fn pages_only_run_scripts_of_the_app() {

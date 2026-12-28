@@ -21,12 +21,15 @@ mod user;
 
 use axum::{
     Router,
-    http::{HeaderValue, StatusCode, header::CONTENT_SECURITY_POLICY},
+    http::{
+        HeaderValue, StatusCode,
+        header::{CACHE_CONTROL, CONTENT_SECURITY_POLICY},
+    },
     routing::any,
 };
 use tower_http::{
     services::{ServeDir, ServeFile},
-    set_header::SetResponseHeaderLayer,
+    set_header::{SetResponseHeader, SetResponseHeaderLayer},
 };
 
 /// Shared by all modules participating in a single business operation.
@@ -57,7 +60,13 @@ fn web() -> Router {
         .route("/sync/{*path}", any(|| async { StatusCode::NOT_FOUND }))
         .nest_service("/assets", ServeDir::new(format!("{DIST}/assets")))
         .nest_service("/engines", ServeDir::new(format!("{DIST}/engines")))
-        .fallback_service(ServeDir::new(DIST).fallback(index))
+        // Their names stay the same in every build. Cloudflare would keep an old `sw.js` for hours,
+        // and browsers that have it would stay on the old app.
+        .fallback_service(SetResponseHeader::overriding(
+            ServeDir::new(DIST).fallback(index),
+            CACHE_CONTROL,
+            HeaderValue::from_static("no-cache"),
+        ))
         .layer(SetResponseHeaderLayer::overriding(
             CONTENT_SECURITY_POLICY,
             // Only a header can say this part.
